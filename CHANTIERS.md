@@ -174,3 +174,5 @@ Limites :
 - Bascule non essayée, seulement préparée ; accès Pages et CORS vers l'hébergement de secours non éprouvés.
 - Risque « aucune personne habilitée autre que l'utilisateur » accepté par lui le 26/11/2026.
 - Aucune « référence validée » : décision de l'utilisateur.
+
+**29/11/2026 — tri par ordre de saisie dans l'Historique (même changement que NEWGEN)** : boutons « Date » et « Saisie » (tri sur `_n`). `d4a8193` + `50bcf97`, `utils.js` v73, `shared.js` v332, déploiement ✅ ; **validé à l'écran par l'utilisateur le 29/11**. Détail et pièges dans le `CHANTIERS.md` de NEWGEN.
