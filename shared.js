@@ -3138,6 +3138,7 @@ function VueHistorique({ouvertureRappel,onRappelOuvert,onOuvrirGestionOrdi,entri
   const[filtresOuverts,setFiltresOuverts]=React.useState(()=>{try{localStorage.removeItem(lsKey('hist_filtres_ouverts'));}catch(_){}return false;});
   function basculerFiltres(){setFiltresOuverts(o=>!o);}
   const[sortDir,setSortDir]=React.useState(1);
+  const[sortMode,setSortMode]=React.useState('date');   // 'date' (date de l'atelier) ou 'saisie' (ordre d'enregistrement)
   const[dateFrom,setDateFrom]=React.useState('');
   const[dateTo,setDateTo]=React.useState('');
   const[panel,setPanel]=React.useState(null);
@@ -3217,7 +3218,7 @@ function VueHistorique({ouvertureRappel,onRappelOuvert,onOuvrirGestionOrdi,entri
     }
     return r;
   },[entries,filtMois,filtCommune,filtConseiller,filtPublic,filtOuvert,dSearch,dateFrom,dateTo,clocheTick]);
-  const filtered=React.useMemo(()=>[...(filtStatut!=='Tous'?sansStatut.filter(e=>e.statut===filtStatut):sansStatut)].sort((a,b)=>comparerHistorique(a,b,sortDir)),[sansStatut,filtStatut,sortDir]);
+  const filtered=React.useMemo(()=>[...(filtStatut!=='Tous'?sansStatut.filter(e=>e.statut===filtStatut):sansStatut)].sort((a,b)=>(sortMode==='saisie'?comparerSaisie:comparerHistorique)(a,b,sortDir)),[sansStatut,filtStatut,sortDir,sortMode]);
   const nbFiltresActifs=(filtStatut!=='Tous'?1:0)+(search?1:0)+(filtMois!=='Tous'?1:0)+(filtCommune!=='Toutes'?1:0)+(filtConseiller!=='Tous'?1:0)+(filtPublic.length?1:0)+(filtOuvert!=='Tous'?1:0)+(dateFrom||dateTo?1:0);
 
   const kpi=React.useMemo(()=>kpiHistorique(sansStatut),[sansStatut]);
@@ -3339,7 +3340,8 @@ function VueHistorique({ouvertureRappel,onRappelOuvert,onOuvrirGestionOrdi,entri
         )
       ),
       CE('div',{style:{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:8}},
-        CE('button',{className:'btn btn-secondary btn-sm',onClick:()=>setSortDir(d=>-d)},sortDir===1?'↑ Date':'↓ Date'),
+        CE('button',{className:'btn btn-secondary btn-sm',onClick:()=>{if(sortMode==='date')setSortDir(d=>-d);else setSortMode('date');}},(sortMode==='date'?(sortDir===1?'↑':'↓'):'↕')+' Date'),
+        CE('button',{className:'btn btn-secondary btn-sm',title:"Ordre d'enregistrement des ateliers (numéro attribué à la création)",onClick:()=>{if(sortMode==='saisie')setSortDir(d=>-d);else setSortMode('saisie');}},(sortMode==='saisie'?(sortDir===1?'↑':'↓'):'↕')+' Saisie'),
         CE('button',{className:'btn btn-secondary btn-sm',onClick:exportXLSX},'📥 XLSX'),
         CE('button',{className:'btn btn-secondary btn-sm',onClick:exportICS},'📅 ICS'),
         CE('button',{className:'btn btn-secondary btn-sm',onClick:onRefresh},'🔄 Sync'),

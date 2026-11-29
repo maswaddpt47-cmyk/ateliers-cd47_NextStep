@@ -16,6 +16,7 @@ const {
   anneeIncluse,
   lsKey, migrerLocalStorage, purgerCacheAteliers,
   comparerHistorique,
+  comparerSaisie,
   ampmDepuisHoraire, statutSelonDate,
   kpiHistorique,
 } = require('./utils.js');
@@ -1195,5 +1196,21 @@ describe('lienPartageValide et liensAtelier', () => {
     assert.deepEqual(liensAtelier({ liens: JSON.stringify([ok]) }), [{ titre: 'PIX', url: ok.url }], 'JSON texte accepté');
     assert.equal(liensAtelier({ liens: Array(7).fill(ok) }).length, 5);
     assert.deepEqual(liensAtelier({}), []); assert.deepEqual(liensAtelier({ liens: '{oups' }), []);
+  });
+});
+
+describe('comparerSaisie', () => {
+  const liste = [
+    { _id: 'a', _n: 12, date: '2026-11-02' },
+    { _id: 'b', _n: '3', date: '2026-12-10' },
+    { _id: 'c', _n: '', date: '2026-10-01' },
+    { _id: 'd', _n: 40, date: '2026-10-05' },
+    { _id: 'e', date: '2026-09-01' },
+  ];
+  it('sens 1 : numéros croissants, sans numéro en dernier', () => {
+    assert.deepEqual([...liste].sort((x, y) => comparerSaisie(x, y, 1)).map(e => e._id), ['b', 'a', 'd', 'e', 'c']);
+  });
+  it('sens -1 : numéros décroissants, sans numéro en dernier (entre eux, par date)', () => {
+    assert.deepEqual([...liste].sort((x, y) => comparerSaisie(x, y, -1)).map(e => e._id), ['d', 'a', 'b', 'c', 'e']);
   });
 });

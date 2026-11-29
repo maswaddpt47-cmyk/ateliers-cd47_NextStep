@@ -573,6 +573,20 @@ function comparerHistorique(a, b, sens) {
   return oa.localeCompare(ob, 'fr', { sensitivity: 'base' });
 }
 
+// Tri par ordre de saisie (26/11/2026, demande de l'utilisateur) : `_n` est numéroté à la création de l'atelier
+// (croissant), il sert de « date d'entrée » — aucune horodatage de saisie n'est stocké. sens 1 : anciens d'abord,
+// -1 : saisis en dernier d'abord. Sans numéro lisible : toujours en dernier. À numéro égal : tri par date.
+function comparerSaisie(a, b, sens) {
+  const s = sens === -1 ? -1 : 1;
+  const n = e => { const v = e && e._n; const x = (v === '' || v === null || v === undefined) ? NaN : Number(v); return Number.isFinite(x) ? x : null; };
+  const na = n(a), nb = n(b);
+  if (na === null && nb === null) return comparerHistorique(a, b, s);
+  if (na === null) return 1;
+  if (nb === null) return -1;
+  if (na !== nb) return na < nb ? -s : s;
+  return comparerHistorique(a, b, s);
+}
+
 // AM/PM déduit de l'horaire saisi : avant 12:00 → AM, à partir de 12:00 → PM
 // (même seuil que la répartition du Dashboard). Le champ n'est plus saisi
 // depuis le 03/10/2026 (AG-018) : l'API l'écrit d'après l'heure de début.
@@ -1251,6 +1265,7 @@ if (typeof module !== 'undefined') {
     anneeIncluse, anneesParDefaut, ajouterAnnee,
   lsKey, migrerLocalStorage, LS_A_MIGRER, purgerCacheAteliers,
   comparerHistorique,
+  comparerSaisie,
   ampmDepuisHoraire, statutSelonDate,
   kpiHistorique,
   tauxPresence,
