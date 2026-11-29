@@ -91,6 +91,17 @@ plateforme (le signaler une fois, puis continuer le reste).
   du chemin concerné. Une suite verte ne vaut pas validation par l’utilisateur.
 - Compter les nombres annoncés avec une commande ou un outil ; qualifier
   une estimation comme telle. Dater les constats et utiliser l’heure de Paris.
+- Règles MD-LIB du 27/11/2026 (80 à 83) : historique git — avant une réécriture,
+  clone complet (`git rev-parse --is-shallow-repository` donne `false`),
+  réécriture des seuls commits touchés, contrôle par `git clone --mirror`
+  (`refs/pull/*` inclus) ; une purge n'efface ni références de pull requests,
+  ni forks, ni caches, le dire. Mutation — exécuter d'abord le test sans
+  mutation et constater qu'il passe ; restaurer la copie après chaque mutant.
+  Données de test — jamais de nom, numéro, adresse ou texte vu sur une capture
+  ou un fichier réel ; valeurs manifestement fictives, et chercher dans le diff
+  les noms vus à l'écran avant de pousser. Commit — seulement après lecture de
+  la sortie complète de la suite locale ; un script en échec se corrige avant,
+  ou le commit le dit.
 
 ## Git et mémoire de session
 
