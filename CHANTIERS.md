@@ -1,5 +1,16 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
+État au **29/11/2026** — Garde-fou cache-busting, base `main` `1032c44`. Le contrôle découvre les
+références locales `?v=` dans les balises script/link des pages HTML à la racine, dont `ts.html`. Il
+vérifie aussi l'appel différé de `xlsxstyle.js` dans `admin_app.js`, en plus de son préchargement
+dans `admin.html`. Les chargements différés qui portent leur version dans `vendor/` restent hors
+contrôle. Seules les références versionnées présentes aux deux extrémités de la plage sont comparées.
+Test fictif exécuté avant le garde-fou en CI. Tests locaux sous Node 20 : 342 succès ; Playwright :
+76 succès. Les deux mutations (retrait de `ts.html`, comparaison inversée) ont été rejetées après
+un passage témoin réussi, puis les copies restaurées. Rejeu du tri : `d4a8193` est rejeté pour
+`ts.html` ; la plage `d4a8193^..1032c44` passe après le rattrapage déjà publié. Aucun HTML à corriger.
+Même garde-fou et même test dans NEWGEN, 5 écarts de parité existants et voulus.
+
 État au **25/11/2026, 18:50** (Paris), `main` `a547830` (NEWGEN `e65a450`), pages ✅ 17:45 UTC, `shared.js` v331 : **Archives des tickets** (formulaire Admin des tickets clos replié, « ▴ Tout replier », même changement que NEWGEN) et étape « Attendre l'artefact Pages » dans `deploy.yml` (suivi dans le `CHANTIERS.md` de NEWGEN). Précédent : état au **25/11/2026, 18:15** (passation), base `main` `976461c` (NEWGEN `9efefbc` ; MD-LIB `7dfba7a`). **En ligne ici, ✅ 17:05** : fil de discussion des tickets (commentaires de l'Admin et de l'auteur, sans changer le statut), structures partenaires co-animatrices, volet corrigé (choisir un conseiller ne ferme plus le volet), annonce Nouveautés 42 ; le fil des tickets a besoin de l'API de NEWGEN (déployée ✅ 17:01). Le reste du suivi est dans le `CHANTIERS.md` de NEWGEN (état précis de la publication des pages NEWGEN, règles à approuver). **Ancien en-tête du 23/11 ci-dessous.** État au **23/11/2026** (relu par « pull »), base `main` `3c25c10` (NEWGEN `9a2907c` ; MD-LIB `8fb44d5`). **Arrivé depuis le 21/11** : mémoire « déjà lu » au serveur pour Nouveautés, tickets et pastille des nouveaux ateliers (AG-066, revue Codex corrigée, ouvert) ; ateliers ouverts depuis les mails de rappel ; commit indiqué dans `version.json`. Suivi dans le `CHANTIERS.md` de NEWGEN. **20/11, en production** : liens Partage47 (AG-065, clos), volet en onglets Détail / Reporting, QR visible sur téléphone, liens `/public.php` refusés, liste « Validées » des Anomalies retirée, pastille des nouveaux ateliers retenue d'une visite à l'autre ; suivi détaillé dans le `CHANTIERS.md` de NEWGEN. Avant : **AG-063 clos le 19/11** : « Avis par
 atelier » en graphes (période ou atelier), même code que NEWGEN ; règles dans le `CHANTIERS.md` de NEWGEN.
 **AG-065 (19/11)** : liens Partage47 dans le volet Détail, même code que NEWGEN (suivi là-bas). Le 17/11 :

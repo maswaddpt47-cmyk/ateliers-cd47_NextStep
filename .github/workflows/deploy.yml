@@ -33,6 +33,7 @@ jobs:
       - run: node --test contract.test.js
       - run: node --test integration.test.js
       - run: node --test reseau.test.js
+      - run: node --test scripts/check-cache-busting.test.js
       - run: node scripts/check-cache-busting.js "${{ github.event.before }}" "${{ github.sha }}"
       # Aucune ressource tierce chargée par les pages (bibliothèques dans
       # vendor/ depuis le 25/09/2026) : un CDN verrait l'adresse IP de chaque

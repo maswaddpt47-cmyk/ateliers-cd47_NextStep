@@ -1,43 +1,68 @@
 #!/usr/bin/env node
-// Garde-fou CI — CLAUDE.md, "Avant toute intervention sur les fichiers", règle 3.
-//
-// Si un commit modifie le contenu d'un fichier JS/CSS local versionné par
-// ?v=N, la page HTML qui le charge doit voir son ?v= incrémenté dans le
-// même diff. Deux incidents en prod (16/09/2026) sont passés inaperçus
-// faute de ça : un correctif jamais reçu par les navigateurs qui avaient
-// déjà l'ancienne version en cache, et admin.html resté plusieurs semaines
-// sur du shared.js/admin_app.js périmé. Aucun test existant (unitaires,
-// e2e) ne pouvait le voir : le code déployé était correct, seul le
-// versioning de cache était en cause — voir CLAUDE.md, section GAS, note
-// sur les limites de la suite de tests actuelle.
-//
 // Usage : node scripts/check-cache-busting.js <base_sha> <head_sha>
-// Si base_sha est absent, vide, ou tout-zéro (premier push d'une branche,
-// ou déclenchement manuel sans plage de commits) : rien à comparer, le
-// script réussit sans vérifier.
+const { execFileSync } = require('node:child_process');
+const { posix } = require('node:path');
 
-const { execSync } = require('child_process');
+// xlsxstyle.js est demandé par chargerScriptUneFois depuis admin_app.js.
+// NextStep le précharge aussi dans admin.html ; cette référence est découverte
+// avec les autres balises. Le chargeur conserve son URL de secours versionnée.
+// Autres chargements à la demande dans shared.js, hors contrôle : html2canvas,
+// jsPDF et qrcode ont leur version dans le chemin vendor/. NEWGEN charge aussi
+// SheetJS à la demande via vendor/xlsx-0.18.5/ (NextStep le précharge).
+const deferredFile = 'xlsxstyle.js';
+const deferredLoader = 'admin_app.js';
 
-const FILE_MAP = {
-  'app.js':          ['index.html'],
-  'app.css':         ['index.html'],
-  'admin_app.js':    ['admin.html'],
-  'admin_config.js': ['admin.html'],
-  'xlsxstyle.js':    ['admin.html'],
-  'admin.css':       ['admin.html'],
-  'shared.js':       ['index.html', 'admin.html'],
-  'utils.js':        ['index.html', 'admin.html'],
-  'logic.js':        ['index.html', 'admin.html'],
-};
-
-function sh(cmd) {
-  return execSync(cmd, { encoding: 'utf8' }).trim();
+function git(...args) {
+  return execFileSync('git', args, { encoding: 'utf8' });
 }
 
-function versionOf(content, file) {
-  const esc = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = new RegExp(esc + String.raw`\?v=([^"'\s>]+)`).exec(content);
-  return m ? m[1] : null;
+function referencesAt(revision) {
+  const references = new Map();
+
+  function add(file, page, version) {
+    if (!references.has(file)) references.set(file, new Map());
+    const pages = references.get(file);
+    if (!pages.has(page)) pages.set(page, new Set());
+    pages.get(page).add(version);
+  }
+
+  const files = git('ls-tree', '--name-only', '-z', revision).split('\0');
+  for (const page of files.filter(file => file.endsWith('.html'))) {
+    const content = git('show', `${revision}:${page}`);
+    // Ignorer les commentaires et le contenu des scripts et styles inline.
+    const tags = /<!--[\s\S]*?-->|<([a-z][^\s/>]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    for (let tag; (tag = tags.exec(content));) {
+      if (!tag[1]) continue;
+      const name = tag[1].toLowerCase();
+      if (name === 'script' || name === 'style') {
+        const end = new RegExp(`</${name}\\s*>`, 'gi');
+        end.lastIndex = tags.lastIndex;
+        const closing = end.exec(content);
+        if (closing) tags.lastIndex = end.lastIndex;
+      }
+      if (name !== 'script' && name !== 'link') continue;
+      const attribute = name === 'script' ? 'src' : 'href';
+      const attributes = /([^\s=/"'<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+      for (const [, key, doubleQuoted, singleQuoted, unquoted] of tag[2].matchAll(attributes)) {
+        if (key.toLowerCase() !== attribute) continue;
+        const url = (doubleQuoted ?? singleQuoted ?? unquoted ?? '').trim();
+        const match = /^([^?#]+)\?v=([^&#\s]+)/.exec(url);
+        if (match && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(match[1])) {
+          const file = posix.normalize(match[1].replace(/^\//, ''));
+          add(file, page, match[2]);
+        }
+        break;
+      }
+    }
+  }
+
+  if (files.includes(deferredLoader)) {
+    const source = git('show', `${revision}:${deferredLoader}`);
+    for (const [, version] of source.matchAll(/\bchargerScriptUneFois\(\s*['"]xlsxstyle\.js\?v=([^&#"'\s]+)/g)) {
+      add(deferredFile, deferredLoader, version);
+    }
+  }
+  return references;
 }
 
 function main() {
@@ -49,35 +74,20 @@ function main() {
     return;
   }
 
-  let changed;
-  try {
-    changed = sh(`git diff --name-only ${base} ${head}`).split('\n').filter(Boolean);
-  } catch (err) {
-    console.log('check-cache-busting: impossible de calculer le diff (' + err.message.split('\n')[0] + ') — ignoré.');
-    return;
-  }
-
+  const changed = git('diff', '--name-only', '-z', base, head, '--').split('\0').filter(Boolean);
   const problems = [];
 
-  for (const [file, htmlFiles] of Object.entries(FILE_MAP)) {
-    if (!changed.includes(file)) continue;
-    for (const html of htmlFiles) {
-      let oldContent, newContent;
-      try {
-        oldContent = sh(`git show ${base}:${html}`);
-      } catch (_) {
-        continue; // html introuvable à la base (nouveau fichier) : rien à comparer
-      }
-      try {
-        newContent = sh(`git show ${head}:${html}`);
-      } catch (_) {
-        continue; // html supprimé au head : rien à comparer
-      }
-      const oldV = versionOf(oldContent, file);
-      const newV = versionOf(newContent, file);
-      if (oldV === null || newV === null) continue; // pas de ?v= sur ce fichier : hors périmètre
-      if (oldV === newV) {
-        problems.push(`${file} a changé mais ${html} référence toujours ?v=${newV} (inchangé) — incrémenter le ?v= de ${file} dans ${html}.`);
+  if (changed.length) {
+    const oldReferences = referencesAt(base);
+    const newReferences = referencesAt(head);
+    for (const file of changed) {
+      for (const [html, versions] of newReferences.get(file) ?? []) {
+        const oldVersions = oldReferences.get(file)?.get(html);
+        for (const newV of versions) {
+          if (oldVersions?.has(newV)) {
+            problems.push(`${file} a changé mais ${html} référence toujours ?v=${newV} (inchangé) — incrémenter le ?v= de ${file} dans ${html}.`);
+          }
+        }
       }
     }
   }
