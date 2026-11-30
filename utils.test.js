@@ -1214,3 +1214,14 @@ describe('comparerSaisie', () => {
     assert.deepEqual([...liste].sort((x, y) => comparerSaisie(x, y, -1)).map(e => e._id), ['d', 'a', 'b', 'c', 'e']);
   });
 });
+
+describe('fmtCardDate — année', () => {
+  it('renvoie l\'année de la date (affichée sur les tuiles de l\'Historique)', () => {
+    assert.equal(fmtCardDate('2027-03-09').year, '2027');
+    assert.equal(fmtCardDate('2026-12-31').year, '2026');
+  });
+  it('année vide sur date vide', () => {
+    assert.equal(fmtCardDate('').year, '');
+    assert.equal(fmtCardDate(null).year, '');
+  });
+});

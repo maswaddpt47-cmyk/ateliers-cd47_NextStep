@@ -72,10 +72,10 @@ function addJoursIso(d,n){
   return`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
 }
 function fmtCardDate(d){
-  if(!d)return{day:'',month:'',jour:''};
+  if(!d)return{day:'',month:'',jour:'',year:''};
   const[y,m,j]=d.split('-');
   const jour=JOURS[new Date(parseInt(y,10),parseInt(m,10)-1,parseInt(j,10)).getDay()];
-  return{day:j,month:MOIS[parseInt(m,10)-1],jour};
+  return{day:j,month:MOIS[parseInt(m,10)-1],jour,year:y};
 }
 
 // ── Export ICS ─────────────────────────────────────────────
