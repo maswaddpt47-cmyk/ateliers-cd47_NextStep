@@ -187,3 +187,11 @@ Limites :
 - Aucune « référence validée » : décision de l'utilisateur.
 
 **29/11/2026 — tri par ordre de saisie dans l'Historique (même changement que NEWGEN)** : boutons « Date » et « Saisie » (tri sur `_n`). `d4a8193` + `50bcf97`, `utils.js` v73, `shared.js` v332, déploiement ✅ ; **validé à l'écran par l'utilisateur le 29/11**. Détail et pièges dans le `CHANTIERS.md` de NEWGEN.
+
+## Retest du 02/12/2026 — reprise ciblée
+
+Version testée : b490e15a71934843677462245e7a5f0562c7bfa6
+Données : fictives
+Verdict : partiel
+Preuves : Le diff depuis 03ea8c0 touche l’Historique et le contrôle de déploiement. Les 179 tests Node passent, dont les quatre cas Git fictifs du garde-fou de cache. Sur API simulée et en Chromium isolé, le conseiller et l’admin voient les années 2026 et 2027 sur les tuiles et peuvent alterner les tris Date et Saisie. Les deux pages publiques répondent en HTTP 200, le manifeste Pages identifie le SHA testé et l’API commune annonce l’origine Pages actuelle dans son en-tête CORS.
+Limites : Le diff ne change ni l’API et la base communes, ni les imports, exports ou sauvegardes. La restauration commune complète n’a donc pas été rejouée. Lors d’un exercice de bascule, vérifier les habilitations Pages et le CORS de l’origine de secours, puis rejouer les deux parcours sur la base de secours fictive.
