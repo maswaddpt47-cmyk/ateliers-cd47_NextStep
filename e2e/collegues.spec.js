@@ -163,6 +163,7 @@ test('Page Collègues : modifier l\'identité, refus d\'un doublon avec sa raiso
   const zoe = page.locator('[data-fiche="sf_zoe"]');
   await zoe.getByRole('button').first().click();
   await expect(zoe.getByText('Suite ouverte : rappeler jeudi')).toBeVisible();
+  await expect(zoe.getByText('✏️')).toHaveCount(0);
   await zoe.getByRole('button', { name: /Modifier le rattachement du 2026-12-01/ }).click();
   const ed = zoe.locator('[data-editeur="sr_1"]');
   await ed.getByLabel('Résolu ?').selectOption('Oui');
@@ -209,6 +210,7 @@ test('Volet — Collègues : modifier un rattaché depuis l\'atelier (outils, r�
   await serveur(page);
   const volet = await ouvrirOnglet(page, baseURL, DONNEES);
   await expect(volet.locator('[data-rattache="sf_zoe"]')).toContainText('Outils : Mail pro');
+  await expect(volet.getByText('✏️')).toHaveCount(0);   // plus de crayon : on touche l'en-tête du nom
   await volet.getByRole('button', { name: 'Modifier Fictive' }).click();
   const ed = volet.locator('[data-editeur="sr_1"]');
   await ed.getByLabel('Résolu ?').selectOption('Partiellement');
