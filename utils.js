@@ -446,8 +446,11 @@ function lienPartageValide(url){return lienPartageRaison(url)==='';}
 // ordre croissant à la création (ecriture.php) ; une restauration de la corbeille garde son numéro.
 function maxNAteliers(entries){return (entries||[]).reduce((m,e)=>Math.max(m,parseInt(e&&e._n,10)||0),0);}
 // Ateliers créés après le numéro déjà vu, sauf ceux de la personne connectée.
-function nouveauxDepuis(entries,dernierN,moi){
+// siens=true (Index, 30/11/2026, demande de l'utilisateur) : chaque conseiller ne voit que SES nouveaux ateliers (animés ou
+// co-animés), jamais ceux des collègues ; sans identité connue, rien. Sans siens (page Admin) : tous les ateliers d'autres.
+function nouveauxDepuis(entries,dernierN,moi,siens){
   if(typeof dernierN!=='number'||!(dernierN>=0))return [];   // null >= 0 vaut vrai en JS
+  if(siens)return moi?(entries||[]).filter(e=>e&&(parseInt(e._n,10)||0)>dernierN&&(e.conseiller===moi||e.co_animateur===moi)):[];
   return (entries||[]).filter(e=>e&&(parseInt(e._n,10)||0)>dernierN&&(!moi||e.conseiller!==moi));
 }
 // Liens d'un atelier, prêts à afficher : tableau [{titre, url}] des seuls liens valides (5 au plus).

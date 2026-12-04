@@ -8,10 +8,12 @@ const { test, expect } = require('@playwright/test');
 const ENTREE = { _id: 'e1', _n: 1, statut: 'Planifié', date: '2026-12-01', horaire: '09:00', ampm: 'AM', orienteur: 'CCAS', commune: 'AGEN (47000)', lieu: 'Mairie', thematique: 'Démarches en ligne', inscrits: 8, presents: 0, public: 'Séniors', conseiller: 'Alice Martin', co_animateur: '', residence: '', remarques: '', materiel: [], nb_ordinateurs: '' };
 const DERNIERE_REPONSE = '2026-11-20 10:00:00';
 const VIDE = () => ({ nouveautes_index: 0, nouveautes_admin: 0, tickets: '', ateliers_index: {}, ateliers_admin: {} });
-// Atelier créé par une collègue (numéro 2) : c'est lui que la pastille « nouveaux ateliers » signale.
-const AUTRE = { ...ENTREE, _id: 'e2', _n: 2, conseiller: 'Eva Fictive', thematique: 'Atelier ajouté par une collègue' };
+// Atelier ajouté À SON NOM (numéro 2) : c'est lui que la pastille « nouveaux ateliers » signale ; chaque conseiller ne voit que les siens (30/11/2026).
+const AUTRE = { ...ENTREE, _id: 'e2', _n: 2, conseiller: 'Alice Martin', thematique: 'Atelier ajouté à son nom' };
+// Atelier d'une collègue : jamais signalé à Alice sur l'Index.
+const DE_COLLEGUE = { ...ENTREE, _id: 'e9', _n: 9, conseiller: 'Eva Fictive', thematique: 'Atelier de la collègue' };
 // Atelier de l'année suivante, créé après (numéro 3) : la mémoire est tenue année par année (Codex, AG-066).
-const AUTRE_2027 = { ...ENTREE, _id: 'e3', _n: 3, date: '2027-01-15', conseiller: 'Eva Fictive', thematique: 'Atelier de janvier' };
+const AUTRE_2027 = { ...ENTREE, _id: 'e3', _n: 3, date: '2027-01-15', conseiller: 'Alice Martin', thematique: 'Atelier de janvier' };
 
 async function serveur(page, { avecLu = true, ticketsEnEchec = false, luInitial = {}, entrees = [ENTREE, AUTRE], luSansAteliers = false, echecsMarquage = 0, plafond = Infinity } = {}) {
   const etat = { lu: JSON.parse(JSON.stringify(luInitial)), marquages: [], courant: 'Alice Martin', echecsMarquage };
@@ -225,5 +227,13 @@ test('Index — nouveaux ateliers : valeur ramenée par le serveur, le navigateu
   await expect(page.getByText('Démarches en ligne').first()).toBeVisible();
   await page.waitForTimeout(500);
   expect(etat.marquages.length).toBe(avant);
+  expect(errs).toEqual([]);
+});
+
+test('Index — nouveaux ateliers : l\'atelier d\'une collègue n\'est jamais signalé, seul celui à son nom l\'est', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page, { entrees: [ENTREE, DE_COLLEGUE], luInitial: { 'Alice Martin': { ateliers_index: { 2026: 1 } } } });
+  await connecter(page, baseURL);
+  await expect(pastilleAteliers(page)).toHaveCount(0);   // atelier n° 9 de la collègue : aucune cloche
   expect(errs).toEqual([]);
 });

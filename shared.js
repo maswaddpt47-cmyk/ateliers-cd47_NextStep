@@ -616,7 +616,7 @@ function noterDernierNVu(entries){
   Object.keys(g).forEach(a=>{const v=Math.max(lireDernierNVu(a)||0,maxNAteliers(g[a]));ecrireDernierNVu(a,v);envoyerDernierNVu(a,v);});
 }
 // Premier chargement de la page : ateliers créés par d'autres depuis la dernière visite, année par année.
-function nouveauxAuChargement(entries){
+function nouveauxAuChargement(entries,siens){
   const moi=(window.authToken&&window.authToken.getMoi&&window.authToken.getMoi())||'';
   const g=ateliersParAnnee(entries);let nv=[];
   Object.keys(g).forEach(a=>{
@@ -625,7 +625,7 @@ function nouveauxAuChargement(entries){
     (window.__diagCloche=window.__diagCloche||{})[a]={vu:d,max:maxNAteliers(g[a]),serveur:!!luAteliersServeur()};
     if(d===null){const v=maxNAteliers(g[a]);ecrireDernierNVu(a,v);envoyerDernierNVu(a,v);return;}
     envoyerDernierNVu(a,d);   // acquittement resté dans le navigateur : repris (rien si le serveur le connaît déjà)
-    nv=nv.concat(nouveauxDepuis(g[a],d,moi));
+    nv=nv.concat(nouveauxDepuis(g[a],d,moi,siens));
   });
   return nv;
 }

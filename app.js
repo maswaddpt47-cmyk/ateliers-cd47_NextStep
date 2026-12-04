@@ -493,8 +493,8 @@ function App(){
       if(data.stockOrdinateurs)STOCK_ORDINATEURS=parseInt(data.stockOrdinateurs)||STOCK_ORDINATEURS;
       setLastSync(new Date());
       setSeenIds(prev=>{
-        if(prev.size===0){const nv=nouveauxAuChargement(incoming);setNewEntries(nv);return new Set(incoming.map(e=>e._id));}
-        const nouvs=incoming.filter(e=>!prev.has(e._id));
+        if(prev.size===0){const nv=nouveauxAuChargement(incoming,true);setNewEntries(nv);return new Set(incoming.map(e=>e._id));}
+        const moiNom=(window.authToken&&window.authToken.getMoi&&window.authToken.getMoi())||'';const nouvs=incoming.filter(e=>!prev.has(e._id)&&!!moiNom&&(e.conseiller===moiNom||e.co_animateur===moiNom));   // Index : seulement ses ateliers (30/11/2026)
         if(nouvs.length>0)setNewEntries(n=>[...nouvs,...n]);
         return new Set(incoming.map(e=>e._id));
       });

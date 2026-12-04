@@ -1225,3 +1225,22 @@ describe('fmtCardDate — année', () => {
     assert.equal(fmtCardDate(null).year, '');
   });
 });
+
+describe('nouveauxDepuis — siens (Index : chacun ne voit que ses ateliers)', () => {
+  const { nouveauxDepuis } = require('./utils.js');
+  const E = [
+    { _id: 'a', _n: 4, conseiller: 'Alice Fictive' },
+    { _id: 'b', _n: 5, conseiller: 'Bruno Fictif' },
+    { _id: 'c', _n: 6, conseiller: 'Bruno Fictif', co_animateur: 'Alice Fictive' },
+    { _id: 'd', _n: 2, conseiller: 'Alice Fictive' },
+  ];
+  it('ne garde que les ateliers animés ou co-animés par la personne, plus récents que le dernier vu', () => {
+    assert.deepEqual(nouveauxDepuis(E, 3, 'Alice Fictive', true).map(e => e._id), ['a', 'c']);
+  });
+  it('sans identité connue : aucun atelier', () => {
+    assert.deepEqual(nouveauxDepuis(E, 3, '', true), []);
+  });
+  it('page Admin (sans siens) : inchangé, les ateliers des autres', () => {
+    assert.deepEqual(nouveauxDepuis(E, 3, 'Alice Fictive').map(e => e._id), ['b', 'c']);
+  });
+});
