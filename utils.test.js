@@ -1277,3 +1277,57 @@ describe('suivi des collègues — coller la liste des présents (prototype)', (
     assert.deepEqual(outilsPourTheme('Démarches en ligne'), []);
   });
 });
+
+describe('suivi des collègues — consulter, modifier, supprimer (prototype)', () => {
+  const U = require('./utils.js');
+  const base = () => ({
+    fiches: [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob', fonction: '', service: 'RH', site: '' }],
+    rattachements: [
+      { id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-10', outils: ['Mail pro', 'Teams / visio'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' },
+      { id: 'r2', ficheId: 'f1', atelierId: 'a2', date: '2026-11-20', outils: [], nature: 'Prise en main', minutes: 10, resolu: 'Oui', suite: 'fait' },
+      { id: 'r3', ficheId: 'f2', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] });
+  it('suite ouverte : écrite et non résolue seulement', () => {
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Non' }), true);
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Oui' }), false);
+    assert.equal(U.suiviSuiteOuverte({ suite: '  ', resolu: 'Non' }), false);
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Sans objet' }), true);
+  });
+  it("résumé : une ligne par fiche, triées par nom, avec le nombre d'ateliers et les suites ouvertes", () => {
+    const r = U.suiviResume(base());
+    assert.deepEqual(r.map(f => [f.nom, f.nbAteliers, f.suites.length]), [['Exemple', 1, 0], ['Fictive', 2, 1]]);
+  });
+  it('recherche : nom, prénom, service, sans tenir compte des accents ni de la casse ; vide = tout', () => {
+    const r = U.suiviResume(base());
+    assert.deepEqual(U.suiviChercher(r, 'zoe').map(f => f.id), ['f1']);
+    assert.deepEqual(U.suiviChercher(r, 'rh').map(f => f.id), ['f2']);
+    assert.equal(U.suiviChercher(r, '').length, 2); assert.equal(U.suiviChercher(r, 'inconnu').length, 0);
+  });
+  it("supprimer une fiche retire aussi ses rattachements, sans toucher aux autres ni à l'original", () => {
+    const d = base(), n = U.suiviSupprimerFiche(d, 'f1');
+    assert.deepEqual(n.fiches.map(f => f.id), ['f2']); assert.deepEqual(n.rattachements.map(r => r.id), ['r3']);
+    assert.equal(d.fiches.length, 2);
+  });
+  it('modifier une fiche ou un rattachement : un seul élément change, l\'original reste intact', () => {
+    const d = base();
+    const f = U.suiviMajFiche(d, 'f2', { service: 'Social' });
+    assert.equal(f.fiches[1].service, 'Social'); assert.equal(f.fiches[0].nom, 'Fictive'); assert.equal(d.fiches[1].service, 'RH');
+    const m = U.suiviMajRattachement(d, 'r1', { resolu: 'Oui', outils: ['Intranet'] });
+    assert.deepEqual([m.rattachements[0].resolu, m.rattachements[0].outils, m.rattachements[1].resolu, m.rattachements[2].resolu], ['Oui', ['Intranet'], 'Oui', 'Sans objet']);
+    assert.equal(d.rattachements[0].resolu, 'Non');
+    assert.equal(U.suiviRetirerRattachement(d, 'r2').rattachements.length, 2);
+  });
+  it("identité d'une fiche : refus d'un doublon ou d'un nom vide, avec la raison", () => {
+    const d = base();
+    assert.match(U.suiviRaisonRefusFiche(d, 'f2', { nom: 'fictive', prenom: 'ZOE' }), /déjà ce nom/);
+    assert.match(U.suiviRaisonRefusFiche(d, 'f2', { nom: ' ' }), /obligatoire/);
+    assert.equal(U.suiviRaisonRefusFiche(d, 'f2', { fonction: 'Chef' }), '');
+    assert.equal(U.suiviRaisonRefusFiche(d, 'f1', { prenom: 'Zoé' }), '');
+  });
+  it('export CSV : en-tête, une ligne par rattachement, guillemets doublés, atelier retrouvé par son identifiant', () => {
+    const d = base(); d.rattachements[0].suite = 'dire "bonjour"';
+    const csv = U.suiviCsv(d, [{ _id: 'a1', date: '2026-11-11', thematique: 'Mails' }]).split('\r\n');
+    assert.equal(csv.length, 4);
+    assert.match(csv[0], /^"Nom";"Prénom"/);
+    assert.ok(csv.some(l => l.includes('"dire ""bonjour"""') && l.includes('"2026-11-11"') && l.includes('"Mails"')));
+  });
+});

@@ -78,7 +78,7 @@ test('Index — mémoire « déjà lu » : après un nettoyage des données du s
   await expect(pastilleTickets(page)).not.toHaveCount(0);
 
   const dernier = await dernierNumero(page);
-  await page.locator('button[title="Nouveautés"]').click();
+  await page.locator('button[title="Nouveautés"]').dispatchEvent('click');   // barre latérale NextStep : bouton hors de l'écran à 1280x720 (menu « Collègues » ajouté)
   await expect.poll(() => etat.marquages.filter(m => m.cle === 'nouveautes_index')).toEqual([{ cle: 'nouveautes_index', valeur: String(dernier), par: 'Alice Martin' }]);
   await page.getByRole('button', { name: 'Contribuer', exact: true }).dispatchEvent('click');   // barre latérale NextStep : bouton hors de l'écran à 1280x720
   // Acquittement sur la dernière réponse LIVRÉE par getTickets (ici celle de son ticket).
@@ -90,7 +90,7 @@ test('Index — mémoire « déjà lu » : après un nettoyage des données du s
   await connecter(page, baseURL);
   await expect(pastilleNouveautes(page)).toHaveCount(0);
   await expect(pastilleTickets(page)).toHaveCount(0);
-  await page.locator('button[title="Nouveautés"]').click();
+  await page.locator('button[title="Nouveautés"]').dispatchEvent('click');   // barre latérale NextStep : bouton hors de l'écran à 1280x720 (menu « Collègues » ajouté)
   await expect(page.getByRole('heading', { name: /Nouveautés/ })).toBeVisible();
   const rubrique = page.locator('.card', { has: page.getByRole('heading', { name: /Nouveautés/ }) });
   await expect(rubrique.getByText('Nouveau', { exact: true })).toHaveCount(0);   // aucune étiquette « Nouveau » rallumée dans la rubrique
@@ -103,7 +103,7 @@ test('Index — mémoire « déjà lu » : serveur sans le champ (ancienne API),
   await serveur(page, { avecLu: false });
   await connecter(page, baseURL);
   await expect(pastilleNouveautes(page)).toHaveCount(1);
-  await page.locator('button[title="Nouveautés"]').click();
+  await page.locator('button[title="Nouveautés"]').dispatchEvent('click');   // barre latérale NextStep : bouton hors de l'écran à 1280x720 (menu « Collègues » ajouté)
   await expect(pastilleNouveautes(page)).toHaveCount(0);   // la pastille s'éteint à l'ouverture, comme avant
   await connecter(page, baseURL);   // rechargement sans nettoyage
   await expect(pastilleNouveautes(page)).toHaveCount(0);
@@ -115,7 +115,7 @@ test('Index — mémoire « déjà lu » : sur un navigateur partagé, ce que A 
   // Ancienne API : seul le secours du navigateur joue, c'est lui qui était commun aux comptes.
   await serveur(page, { avecLu: false });
   await connecter(page, baseURL, 1);
-  await page.locator('button[title="Nouveautés"]').click();
+  await page.locator('button[title="Nouveautés"]').dispatchEvent('click');   // barre latérale NextStep : bouton hors de l'écran à 1280x720 (menu « Collègues » ajouté)
   await expect(pastilleNouveautes(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Contribuer', exact: true }).dispatchEvent('click');   // barre latérale NextStep : bouton hors de l'écran à 1280x720
   await expect(pastilleTickets(page)).toHaveCount(0);

@@ -477,6 +477,44 @@ function rapprocherCollegues(lignes, fiches) {
     return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
   });
 }
+// Une suite est « ouverte » quand elle est écrite et que le point n'est pas résolu (« Oui »).
+function suiviSuiteOuverte(r) { return !!(r && String(r.suite == null ? '' : r.suite).trim() && r.resolu !== 'Oui'); }
+// Opérations sur les données {fiches, rattachements} : jamais de modification en place, toujours un nouvel objet.
+function suiviSupprimerFiche(d, id) { return { ...d, fiches: d.fiches.filter(f => f.id !== id), rattachements: d.rattachements.filter(r => r.ficheId !== id) }; }
+function suiviMajFiche(d, id, champs) { return { ...d, fiches: d.fiches.map(f => f.id === id ? { ...f, ...champs } : f) }; }
+function suiviMajRattachement(d, id, champs) { return { ...d, rattachements: d.rattachements.map(r => r.id === id ? { ...r, ...champs } : r) }; }
+function suiviRetirerRattachement(d, id) { return { ...d, rattachements: d.rattachements.filter(r => r.id !== id) }; }
+// Refuse l'identité d'une autre fiche (même nom et même prénom) : renvoie la raison, ou '' si c'est possible.
+function suiviRaisonRefusFiche(d, id, champs) {
+  const cible = { ...(d.fiches.find(f => f.id === id) || {}), ...champs };
+  if (!normCollegue(cible.nom)) return 'Le nom est obligatoire.';
+  const cle = cleCollegue(cible);
+  return d.fiches.some(f => f.id !== id && cleCollegue(f) === cle) ? 'Une autre fiche porte déjà ce nom et ce prénom.' : '';
+}
+// Une ligne par fiche : nombre d'ateliers rattachés et suites ouvertes, triées par nom.
+function suiviResume(d) {
+  return d.fiches.map(f => {
+    const rs = d.rattachements.filter(r => r.ficheId === f.id);
+    return { ...f, nbAteliers: rs.length, suites: rs.filter(suiviSuiteOuverte) };
+  }).sort((x, y) => normCollegue(x.nom + ' ' + x.prenom).localeCompare(normCollegue(y.nom + ' ' + y.prenom)));
+}
+function suiviChercher(resume, texte) {
+  const t = normCollegue(texte);
+  if (!t) return resume;
+  return resume.filter(f => normCollegue([f.nom, f.prenom, f.fonction, f.service, f.site].join(' ')).includes(t));
+}
+// Export : une ligne par rattachement (et une ligne pour une fiche sans atelier). Séparateur « ; », guillemets doublés.
+function suiviCsv(d, entries) {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const ent = new Map((entries || []).map(e => [e._id, e]));
+  const lignes = [['Nom', 'Prénom', 'Fonction', 'Service', 'Site', 'Date atelier', 'Thème atelier', 'Outils', 'Nature', 'Temps individuel (min)', 'Résolu', 'Suite'].map(q).join(';')];
+  suiviResume(d).forEach(f => {
+    const rs = d.rattachements.filter(r => r.ficheId === f.id);
+    if (!rs.length) lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, '', '', '', '', '', '', ''].map(q).join(';'));
+    rs.forEach(r => { const e = ent.get(r.atelierId) || {}; lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, e.date || r.date || '', e.thematique || '', (r.outils || []).join(', '), r.nature, r.minutes, r.resolu, r.suite].map(q).join(';')); });
+  });
+  return lignes.join('\r\n');
+}
 // Outils précochés d'après le thème de l'atelier (l'utilisateur corrige ensuite).
 function outilsPourTheme(theme) {
   const t = normCollegue(theme), r = [];
@@ -1342,6 +1380,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }

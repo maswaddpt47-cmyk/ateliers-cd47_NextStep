@@ -2732,7 +2732,8 @@ function SuiviCollegues({atelier}){
   const[nature,setNature]=React.useState(SUIVI_NATURES[0]);
   const[minutes,setMinutes]=React.useState('0');
   const[resolu,setResolu]=React.useState(SUIVI_RESOLU[0]);
-  React.useEffect(()=>{setOuvert(false);setTexte('');setAnalyse(null);setCoches({});setOutils(outilsPourTheme(atelier&&atelier.thematique));setData(suiviLire());},[idA]);
+  const[editId,setEditId]=React.useState(null);
+  React.useEffect(()=>{setEditId(null);setOuvert(false);setTexte('');setAnalyse(null);setCoches({});setOutils(outilsPourTheme(atelier&&atelier.thematique));setData(suiviLire());},[idA]);
   const ficheDe=id=>data.fiches.find(f=>f.id===id)||{};
   const ici=data.rattachements.filter(r=>r.atelierId===idA);
   const autresAteliers=ficheId=>data.rattachements.filter(r=>r.ficheId===ficheId&&r.atelierId!==idA);
@@ -2767,11 +2768,11 @@ function SuiviCollegues({atelier}){
       CE('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
         CE('strong',{style:{fontSize:13}},(f.prenom?f.prenom+' ':'')+(f.nom||'?')),
         autres.length>0&&badge('déjà suivi sur '+autres.length+' autre'+(autres.length>1?'s':'')+' atelier'+(autres.length>1?'s':''),'#1e40af','#dbeafe'),
-        CE('button',{type:'button','aria-label':'Retirer '+(f.nom||''),onClick:()=>retirer(r.id),style:{marginLeft:'auto',background:'none',border:'none',cursor:'pointer',color:'#a0aec0',fontSize:14}},'✕')),
+        CE('span',{style:{marginLeft:'auto',display:'flex',gap:4}},CE('button',{type:'button','aria-label':'Modifier '+(f.nom||''),onClick:()=>setEditId(editId===r.id?null:r.id),style:{background:'none',border:'none',cursor:'pointer',color:'#4a5568',fontSize:13}},'✏️'),CE('button',{type:'button','aria-label':'Retirer '+(f.nom||''),onClick:()=>retirer(r.id),style:{background:'none',border:'none',cursor:'pointer',color:'#a0aec0',fontSize:14}},'✕'))),
       CE('div',{style:{fontSize:11,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')||'—'),
       CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+(r.outils.length?r.outils.join(', '):'—')+' · '+r.nature+' · résolu : '+r.resolu),
       autres.filter(a=>a.suite&&a.resolu!=='Oui').map(a=>CE('div',{key:a.id,style:{fontSize:12,color:'#92400e',marginTop:3}},'Suite déjà ouverte : '+a.suite)),
-      CE('input',{'aria-label':'Suite à donner pour '+(f.nom||''),style:{...champ,marginTop:6},placeholder:'Suite à donner (facultatif)',defaultValue:r.suite,onBlur:e=>{if(e.target.value!==r.suite)majSuite(r.id,e.target.value);}}));}),
+      editId===r.id?CE(EditeurRattachement,{r,onSave:ch=>{const d=suiviMajRattachement(data,r.id,ch);setData(d);suiviEcrire(d);setEditId(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEditId(null)}):CE('input',{'aria-label':'Suite à donner pour '+(f.nom||''),style:{...champ,marginTop:6},placeholder:'Suite à donner (facultatif)',defaultValue:r.suite,onBlur:e=>{if(e.target.value!==r.suite)majSuite(r.id,e.target.value);}}));}),
     !ouvert&&CE('button',{type:'button',style:bouton,onClick:()=>setOuvert(true)},'📋 Coller la liste des présents'),
     ouvert&&CE('div',{style:{border:'1px solid #c7d2fe',borderRadius:8,padding:10,background:'#f8faff'}},
       CE('label',{style:{fontSize:13,fontWeight:700}},'Liste des présents',CE('textarea',{'aria-label':'Liste des présents',rows:6,style:{...champ,marginTop:4,fontFamily:'inherit'},placeholder:'Un collègue par ligne.\nColler depuis Excel : Nom, Prénom, Fonction, Service, Site\nOu simplement : Prénom NOM',value:texte,onChange:e=>{setTexte(e.target.value);setAnalyse(null);}})),
@@ -2797,6 +2798,97 @@ function SuiviCollegues({atelier}){
           CE('label',{style:{fontSize:12,fontWeight:700}},'Résolu ?',CE('select',{style:{...champ,marginTop:2},value:resolu,onChange:e=>setResolu(e.target.value)},SUIVI_RESOLU.map(o=>CE('option',{key:o},o))))),
         CE('p',{style:{fontSize:11,color:'#718096',margin:'0 0 8px'}},'Un rattachement ne compte aucune minute en plus de l\'atelier (temps individuel : 0 par défaut) et « Sans objet » reste hors du taux de résolution.'),
         CE('button',{type:'button',style:bouton,onClick:enregistrer},'Rattacher '+Object.keys(coches).filter(k=>coches[k]).length+' collègue(s)'))));
+}
+// Éditeur d'un rattachement (outils, nature, temps individuel, résolu, suite) : commun au volet et à la page « Collègues ».
+function EditeurRattachement({r,onSave,onCancel}){
+  const[outils,setOutils]=React.useState(r.outils||[]);
+  const[nature,setNature]=React.useState(r.nature||SUIVI_NATURES[0]);
+  const[minutes,setMinutes]=React.useState(String(r.minutes||0));
+  const[resolu,setResolu]=React.useState(r.resolu||SUIVI_RESOLU[0]);
+  const[suite,setSuite]=React.useState(r.suite||'');
+  const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
+  const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  const lib={fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 2px',textAlign:'left'};
+  return CE('div',{'data-editeur':r.id,style:{border:'1px solid #c7d2fe',background:'#f8faff',borderRadius:8,padding:10,marginTop:6}},
+    CE('div',{style:lib},'Outil(s) abordé(s)'),
+    CE('div',{style:{display:'flex',flexWrap:'wrap',gap:'4px 12px'}},SUIVI_OUTILS.map(o=>CE('label',{key:o,style:{fontSize:13,display:'flex',gap:6,alignItems:'center',textAlign:'left',textTransform:'none',letterSpacing:0,fontWeight:400,color:'#2d3748',margin:0}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0,flexShrink:0},checked:outils.includes(o),onChange:e=>setOutils(l=>e.target.checked?[...l,o]:l.filter(x=>x!==o))}),o))),
+    CE('label',{style:lib},'Nature',CE('select',{style:{...champ,marginTop:2},value:nature,onChange:e=>setNature(e.target.value)},SUIVI_NATURES.map(o=>CE('option',{key:o},o)))),
+    CE('label',{style:lib},'Temps individuel hors séance (min)',CE('input',{type:'number',min:0,style:{...champ,marginTop:2},value:minutes,onChange:e=>setMinutes(e.target.value)})),
+    CE('label',{style:lib},'Résolu ?',CE('select',{style:{...champ,marginTop:2},value:resolu,onChange:e=>setResolu(e.target.value)},SUIVI_RESOLU.map(o=>CE('option',{key:o},o)))),
+    CE('label',{style:lib},'Suite à donner',CE('input',{style:{...champ,marginTop:2},value:suite,placeholder:'ex : rappeler jeudi',onChange:e=>setSuite(e.target.value)})),
+    CE('div',{style:{display:'flex',gap:8,marginTop:10}},
+      CE('button',{type:'button',style:bouton,onClick:()=>onSave({outils,nature,minutes:Math.max(0,parseInt(minutes)||0),resolu,suite:suite.trim()})},'Enregistrer'),
+      CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:onCancel},'Annuler')));
+}
+// Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
+function VueCollegues({entries}){
+  const[data,setData]=React.useState(suiviLire);
+  const[q,setQ]=React.useState('');
+  const[ouverte,setOuverte]=React.useState(null);
+  const[edit,setEdit]=React.useState(null);     // id du rattachement en cours de modification
+  const[ident,setIdent]=React.useState(null);   // brouillon d'identité de la fiche ouverte
+  const[raison,setRaison]=React.useState('');
+  const resume=suiviResume(data),liste=suiviChercher(resume,q);
+  const nbSuites=resume.reduce((n,f)=>n+f.suites.length,0);
+  const atelier=id=>(entries||[]).find(e=>e._id===id);
+  const ecrire=d=>{setData(d);suiviEcrire(d);};
+  const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
+  const lib={fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 2px',textAlign:'left'};
+  function ouvrir(f){if(ouverte===f.id){setOuverte(null);return;}setOuverte(f.id);setEdit(null);setRaison('');setIdent({nom:f.nom,prenom:f.prenom,fonction:f.fonction,service:f.service,site:f.site});}
+  function enregistrerFiche(id){
+    const r=suiviRaisonRefusFiche(data,id,ident);setRaison(r);
+    if(r)return;
+    ecrire(suiviMajFiche(data,id,{nom:ident.nom.trim(),prenom:ident.prenom.trim(),fonction:ident.fonction.trim(),service:ident.service.trim(),site:ident.site.trim()}));
+    if(typeof showToast==='function')showToast('✅ Fiche enregistrée');
+  }
+  function supprimerFiche(f){
+    if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\nCette action est définitive.'))return;
+    ecrire(suiviSupprimerFiche(data,f.id));setOuverte(null);
+    if(typeof showToast==='function')showToast('🗑️ Fiche supprimée');
+  }
+  function exporter(){
+    try{const blob=new Blob(['﻿'+suiviCsv(data,entries)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='suivi-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    catch(_){if(typeof showToast==='function')showToast('❌ Export impossible',false);}
+  }
+  return CE('div',{className:'card',style:{maxWidth:820}},
+    CE('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:6}},
+      CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
+      resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : les fiches restent dans ce navigateur et ne partent pas au serveur. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'),
+    resume.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant.'),
+    resume.length>0&&CE('div',null,
+      CE('div',{style:{display:'flex',gap:12,flexWrap:'wrap',fontSize:13,marginBottom:8}},
+        CE('span',null,CE('strong',null,resume.length),' collègue'+(resume.length>1?'s':'')+' suivi'+(resume.length>1?'s':'')),
+        CE('span',null,CE('strong',null,data.rattachements.length),' rattachement'+(data.rattachements.length>1?'s':'')),
+        CE('span',null,CE('strong',null,nbSuites),' suite'+(nbSuites>1?'s':'')+' ouverte'+(nbSuites>1?'s':''))),
+      CE('input',{type:'search','aria-label':'Rechercher un collègue',placeholder:'Rechercher (nom, prénom, service…)',style:{...champ,marginBottom:10},value:q,onChange:e=>setQ(e.target.value)}),
+      liste.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucun collègue ne correspond à « '+q+' ».'),
+      liste.map(f=>CE('div',{key:f.id,'data-fiche':f.id,style:{border:'1px solid #e2e8f0',borderRadius:10,marginBottom:8,background:'#fff'}},
+        CE('div',{role:'button',tabIndex:0,'aria-expanded':ouverte===f.id,onClick:()=>ouvrir(f),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();ouvrir(f);}},style:{padding:'9px 12px',cursor:'pointer',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+          CE('span',{style:{fontSize:12,color:'#718096',width:12}},ouverte===f.id?'▾':'▸'),
+          CE('strong',{style:{fontSize:14}},(f.prenom?f.prenom+' ':'')+f.nom),
+          CE('span',{style:{fontSize:12,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')),
+          CE('span',{style:{marginLeft:'auto',fontSize:11,fontWeight:700,color:'#1e40af',background:'#dbeafe',borderRadius:6,padding:'1px 6px'}},f.nbAteliers+' atelier'+(f.nbAteliers>1?'s':'')),
+          f.suites.length>0&&CE('span',{style:{fontSize:11,fontWeight:700,color:'#92400e',background:'#fef3c7',borderRadius:6,padding:'1px 6px'}},f.suites.length+' suite'+(f.suites.length>1?'s':'')+' ouverte'+(f.suites.length>1?'s':''))),
+        ouverte===f.id&&ident&&CE('div',{style:{padding:'4px 12px 12px'}},
+          CE('div',{style:{display:'grid',gridTemplateColumns:'1fr',gap:2}},
+            [['nom','Nom'],['prenom','Prénom'],['fonction','Fonction'],['service','Service'],['site','Site']].map(([k,l])=>CE('label',{key:k,style:lib},l,CE('input',{style:{...champ,marginTop:2},value:ident[k],'aria-label':l+' de la fiche',onChange:e=>setIdent(v=>({...v,[k]:e.target.value}))})))),
+          raison&&CE('p',{role:'alert',style:{color:'#c53030',fontSize:12,margin:'6px 0 0'}},raison),
+          CE('div',{style:{display:'flex',gap:8,marginTop:8}},
+            CE('button',{type:'button',style:bouton,onClick:()=>enregistrerFiche(f.id)},'Enregistrer la fiche'),
+            CE('button',{type:'button',style:{...bouton,background:'#fee2e2',color:'#991b1b'},onClick:()=>supprimerFiche(f)},'🗑️ Supprimer la fiche')),
+          CE('h4',{style:{margin:'14px 0 6px',fontSize:13}},'Ateliers rattachés ('+f.nbAteliers+')'),
+          f.nbAteliers===0&&CE('p',{style:{fontSize:12,color:'#718096',margin:0}},'Aucun atelier : la fiche reste utilisable pour un prochain atelier.'),
+          data.rattachements.filter(r=>r.ficheId===f.id).sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>{const a=atelier(r.atelierId);return CE('div',{key:r.id,'data-rattachement':r.id,style:{borderTop:'1px solid #edf2f7',padding:'7px 0'}},
+            CE('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+              CE('strong',{style:{fontSize:13}},a?(fmtDate(a.date)+' — '+(a.thematique||'atelier')):'Atelier supprimé ou hors des années chargées ('+(r.date||'?')+')'),
+              CE('span',{style:{marginLeft:'auto',display:'flex',gap:6}},
+                CE('button',{type:'button','aria-label':'Modifier le rattachement du '+(r.date||''),onClick:()=>setEdit(edit===r.id?null:r.id),style:{background:'none',border:'1px solid #cbd5e0',borderRadius:6,cursor:'pointer',fontSize:12,padding:'2px 8px'}},'✏️ Modifier'),
+                CE('button',{type:'button','aria-label':'Retirer le rattachement du '+(r.date||''),onClick:()=>{if(window.confirm('Retirer ce rattachement ?'))ecrire(suiviRetirerRattachement(data,r.id));},style:{background:'none',border:'1px solid #cbd5e0',borderRadius:6,cursor:'pointer',fontSize:12,padding:'2px 8px'}},'✕ Retirer'))),
+            CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+((r.outils||[]).length?r.outils.join(', '):'—')+' · '+r.nature+' · '+(r.minutes||0)+' min individuelles · résolu : '+r.resolu),
+            r.suite&&CE('div',{style:{fontSize:12,color:suiviSuiteOuverte(r)?'#92400e':'#4a5568'}},(suiviSuiteOuverte(r)?'Suite ouverte : ':'Suite : ')+r.suite),
+            edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))));
 }
 function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,onDuplicate,canDelete,onAskDelete,ongletInitial='detail'}){
   const[panelStatut,setPanelStatut]=React.useState('');
