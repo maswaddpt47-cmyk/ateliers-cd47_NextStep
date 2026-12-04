@@ -297,3 +297,17 @@ test('Dashboard — onglet Collègues : sans fiche, un message clair et aucun ch
   await expect(page.getByText('Taux de résolution')).toHaveCount(0);
   expect(errs).toEqual([]);
 });
+
+test('Dashboard — onglet Collègues : un atelier déplacé est compté dans son nouveau mois', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);   // l'atelier e1 est au 2026-12-01 ; le passage a copié 2026-11-30 avant son déplacement
+  const deplace = { fiches: [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé', service: 'Social' }],
+    rattachements: [{ id: 'r1', ficheId: 'f1', atelierId: 'e1', date: '2026-11-30', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] };
+  await ouvrirStats(page, baseURL, deplace);
+  const choix = page.getByLabel('Période des statistiques collègues');
+  await expect(choix.locator('option')).toHaveText(['Toute la période', 'Année 2026', '2026-12']);   // pas de « 2026-11 » : le passage est rattaché au mois actuel de l'atelier
+  await choix.selectOption('2026-12');
+  const texte = await page.locator('body').innerText();
+  const i = texte.indexOf('Passages'); expect(texte.slice(Math.max(0, i - 12), i).trim()).toMatch(/1$/);
+  expect(errs).toEqual([]);
+});

@@ -1390,3 +1390,18 @@ describe('statistiques du suivi des collègues — règles validées le 04/12/20
     assert.deepEqual([s.collegues, s.passages, s.minutes, s.resolution.taux], [0, 0, 0, null]);
   });
 });
+
+describe('statistiques du suivi — date de l\'atelier à jour (AG-074, constat de Codex)', () => {
+  const { suiviStats, suiviPeriode } = require('./utils.js');
+  const d = () => ({ fiches: [{ id: 'f1', service: 'Social' }], rattachements: [{ id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-30', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] });
+  it('un atelier déplacé du 30/11 au 02/12 est compté en décembre, plus en novembre', () => {
+    const entries = [{ _id: 'a1', date: '2026-12-02' }];
+    assert.equal(suiviStats(d(), suiviPeriode('2026-12'), entries).passages, 1);
+    assert.equal(suiviStats(d(), suiviPeriode('2026-11'), entries).passages, 0);
+    assert.deepEqual(suiviStats(d(), {}, entries).parMois.map(g => g.cle), ['2026-12']);
+  });
+  it('atelier absent des années chargées : la date copiée dans le passage sert encore', () => {
+    assert.equal(suiviStats(d(), suiviPeriode('2026-11'), []).passages, 1);
+    assert.equal(suiviStats(d(), suiviPeriode('2026-11')).passages, 1);
+  });
+});

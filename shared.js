@@ -2897,9 +2897,9 @@ function VueCollegues({entries}){
 function VueStatsCollegues({entries}){
   const[data]=React.useState(suiviLire);
   const[choix,setChoix]=React.useState('tout');
-  const mois=[...new Set(data.rattachements.map(r=>String(r.date||'').slice(0,7)).filter(m=>/^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  const mois=suiviStats(data,{},entries).parMois.map(g=>g.cle).filter(m=>/^\d{4}-\d{2}$/.test(m)).sort().reverse();   // mois réels des ateliers
   const annees=[...new Set(mois.map(m=>m.slice(0,4)))];
-  const st=suiviStats(data,suiviPeriode(choix));
+  const st=suiviStats(data,suiviPeriode(choix),entries);
   const duree=m=>m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');
   const tuile=(valeur,lib,detail)=>CE('div',{style:{flex:'1 1 130px',minWidth:130,background:'#f8fafc',border:'1px solid #e2e8f0',borderRadius:10,padding:'10px 12px',textAlign:'center'}},
     CE('div',{style:{fontSize:26,fontWeight:800,color:'#1e3a8a',lineHeight:1.1}},valeur),
@@ -2920,7 +2920,7 @@ function VueStatsCollegues({entries}){
           annees.map(a=>CE('option',{key:a,value:a},'Année '+a)),
           mois.map(m=>CE('option',{key:m,value:m},m)))),
       CE('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},
-        tuile(st.collegues,'Collègues suivis','nombre de fiches'),
+        tuile(st.collegues,'Collègues suivis','fiches avec un passage sur la période'),
         tuile(st.passages,'Passages','un collègue venu 3 fois = 3'),
         tuile(st.ateliers,'Ateliers concernés'),
         tuile(st.suitesOuvertes,'Suites ouvertes'),

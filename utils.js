@@ -489,10 +489,14 @@ function decoderFichierListe(octets) {
 // - Taux de résolution = « Oui » / (Oui + Partiellement + Non) ; « Sans objet » est exclu et compté à part.
 // - Temps = seulement le temps individuel hors séance ; la durée de l'atelier n'est jamais recopiée dans les fiches.
 // periode : { de: 'AAAA-MM-JJ', a: 'AAAA-MM-JJ' } (bornes comprises, facultatives) ; la date d'un passage est celle de son atelier.
-function suiviStats(d, periode) {
+function suiviStats(d, periode, entries) {
   const p = periode || {};
-  const dans = r => (!p.de || String(r.date || '') >= p.de) && (!p.a || String(r.date || '') <= p.a);
-  const rs = (d.rattachements || []).filter(dans);
+  // Date d'un passage : celle de l'atelier tel qu'il est aujourd'hui (un atelier déplacé change de mois) ; la copie
+  // gardée dans le passage ne sert que si l'atelier n'est plus dans les années chargées (AG-074, constat de Codex).
+  const ateliers = new Map((entries || []).map(e => [e._id, e]));
+  const dateDe = r => String((ateliers.get(r.atelierId) || {}).date || r.date || '');
+  const dans = r => (!p.de || dateDe(r) >= p.de) && (!p.a || dateDe(r) <= p.a);
+  const rs = (d.rattachements || []).filter(dans).map(r => ({ ...r, date: dateDe(r) }));
   const fiche = id => (d.fiches || []).find(f => f.id === id) || {};
   const distincts = l => new Set(l).size;
   const cpt = (liste, cleDe) => { const m = new Map(); liste.forEach(x => cleDe(x).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return m; };
