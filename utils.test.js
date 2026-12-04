@@ -1244,3 +1244,25 @@ describe('nouveauxDepuis — siens (Index : chacun ne voit que ses ateliers)', (
     assert.deepEqual(nouveauxDepuis(E, 3, 'Alice Fictive').map(e => e._id), ['b', 'c']);
   });
 });
+
+describe('alignerInscrits — inscrits portés au nombre de présents', () => {
+  const { alignerInscrits } = require('./utils.js');
+  it('présents > inscrits : les inscrits prennent la valeur des présents (type gardé)', () => {
+    const n = { inscrits: 4, presents: 9 }; assert.equal(alignerInscrits(n), true); assert.deepEqual(n, { inscrits: 9, presents: 9 });
+    const s = { inscrits: '4', presents: '9' }; assert.equal(alignerInscrits(s), true); assert.deepEqual(s, { inscrits: '9', presents: '9' });
+  });
+  it('inscrits à 0 et présents saisis : aligné aussi', () => {
+    const e = { inscrits: 0, presents: 3 }; assert.equal(alignerInscrits(e), true); assert.equal(e.inscrits, 3);
+  });
+  it('présents ≤ inscrits : rien ne change', () => {
+    const a = { inscrits: 10, presents: 6 }, b = { inscrits: 5, presents: 5 };
+    assert.equal(alignerInscrits(a), false); assert.equal(alignerInscrits(b), false);
+    assert.deepEqual(a, { inscrits: 10, presents: 6 });
+  });
+  it('un champ vide ou non numérique : rien ne change, jamais d\'inscrits inventés', () => {
+    const v = { inscrits: '', presents: 7 }, w = { inscrits: 4, presents: '' }, x = { inscrits: 'abc', presents: 7 };
+    assert.equal(alignerInscrits(v), false); assert.equal(alignerInscrits(w), false); assert.equal(alignerInscrits(x), false);
+    assert.deepEqual(v, { inscrits: '', presents: 7 });
+    assert.equal(alignerInscrits(null), false);
+  });
+});

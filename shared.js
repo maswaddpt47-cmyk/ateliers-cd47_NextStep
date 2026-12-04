@@ -1321,7 +1321,15 @@ window.authToken = {
   // Le jeton part avec toutes les actions (requeteServeur l'ajoute) : c'est
   // l'API qui décide de ce que chaque rôle peut faire. Plafonds et reprises :
   // gasAppel, qui déduit seul le régime du nom de l'action.
+  // Inscrits alignés sur les présents (04/12/2026) : appliqué à l'objet envoyé lui-même, donc l'écran garde ce
+  // que l'API enregistre ; l'API refait le même contrôle (pages en cache, import). Dit à l'écran quand il joue.
+  function aligneInscritsAvantEnvoi(liste){
+    const touches=(liste||[]).filter(e=>e&&typeof alignerInscrits==='function'&&alignerInscrits(e));
+    if(touches.length&&typeof showToast==='function')showToast(touches.length===1?'ℹ️ Inscrits portés à '+touches[0].inscrits+' pour égaler les présents':'ℹ️ Inscrits portés au nombre de présents sur '+touches.length+' ateliers');
+  }
   window.apiFetch = async function apiFetch(action, body={}){
+    if(action==='saveEntry'&&body&&body.entry&&typeof body.entry==='object')aligneInscritsAvantEnvoi([body.entry]);
+    else if(action==='saveMany'&&body&&Array.isArray(body.entries))aligneInscritsAvantEnvoi(body.entries);
     const params = new URLSearchParams({action});
     // source=admin : l'API laisse l'admin travailler pendant une maintenance.
     if(window.location.pathname.indexOf('admin.html') > -1) params.set('source', 'admin');

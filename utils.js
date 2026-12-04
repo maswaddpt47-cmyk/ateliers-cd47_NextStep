@@ -423,6 +423,19 @@ function presentsSuperieursInscrits(e) {
   return parseInt(txt(e.presents), 10) > parseInt(txt(e.inscrits), 10);
 }
 
+// ── Inscrits alignés sur les présents (04/12/2026, règle de l'utilisateur) ──────
+// Quand les présents dépassent les inscrits (les deux étant des nombres), les inscrits prennent la valeur des
+// présents : les collègues ne corrigeaient pas, d'où des taux > 100 %. Modifie l'atelier en place (le type du
+// champ est gardé) et dit s'il a changé quelque chose. Même règle côté API (api_valider_atelier), qui fait foi.
+function alignerInscrits(e) {
+  const txt = v => String(v == null ? '' : v).trim();
+  if (!e || !/^\d+$/.test(txt(e.presents)) || !/^\d+$/.test(txt(e.inscrits))) return false;
+  const p = parseInt(txt(e.presents), 10);
+  if (p <= parseInt(txt(e.inscrits), 10)) return false;
+  e.inscrits = typeof e.inscrits === 'number' ? p : String(p);
+  return true;
+}
+
 // ── Liens Partage47 d'un atelier (AG-065, 19/11/2026) ─────────────────────
 // Mêmes règles que l'API (api_lien_partage_valide) : https, hôte partage.lotetgaronne.fr,
 // sans identifiants ni port, sans espace ni guillemet. Un lien n'est rendu cliquable
@@ -1279,6 +1292,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }
