@@ -241,3 +241,59 @@ test('Volet — Collègues : un fichier CSV importé (UTF-8, puis Excel) est ana
   await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('Éléonore');
   expect(errs).toEqual([]);
 });
+
+// ── Statistiques : onglet « Collègues » du Dashboard ──
+const STATS = {
+  fiches: [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé', service: 'Social' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob', service: 'RH' }, { id: 'f3', nom: 'Modele', prenom: 'Emma', service: 'Social' }],
+  rattachements: [
+    { id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-10', outils: ['Mail pro', 'Teams / visio'], nature: 'Prise en main', minutes: 10, resolu: 'Oui', suite: '' },
+    { id: 'r2', ficheId: 'f1', atelierId: 'a2', date: '2026-12-01', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'x' },
+    { id: 'r3', ficheId: 'f2', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' },
+    { id: 'r4', ficheId: 'f3', atelierId: 'a3', date: '2026-12-05', outils: ['Intranet'], nature: 'Accompagnement', minutes: 20, resolu: 'Partiellement', suite: 'y' }] };
+async function ouvrirStats(page, baseURL, initial = STATS) {
+  await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
+  await connecter(page, baseURL);
+  await page.getByRole('button', { name: /Dashboard/ }).first().click();
+  await page.getByRole('button', { name: /^👥 Collègues$/ }).click();
+}
+
+test('Dashboard — onglet Collègues : les chiffres suivent les règles validées', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirStats(page, baseURL);
+  await expect(page.getByText('Collègues suivis', { exact: true })).toBeVisible();
+  const texte = await page.locator('body').innerText();
+  const ligne = lib => { const i = texte.indexOf(lib); return texte.slice(Math.max(0, i - 12), i).trim(); };
+  expect(ligne('Collègues suivis')).toMatch(/3$/);      // 3 fiches, bien que 4 passages
+  expect(ligne('Passages')).toMatch(/4$/);
+  expect(ligne('Suites ouvertes')).toMatch(/2$/);
+  expect(texte).toContain('33 %');                      // 1 Oui sur 3 (Oui + Partiellement + Non), « sans objet » exclu
+  expect(texte).toContain('hors « sans objet » : 1');
+  expect(texte).toContain('30 min');                    // temps individuel seulement : 10 + 0 + 0 + 20
+  await expect(page.locator('table').first()).toContainText('Social');
+  expect(errs).toEqual([]);
+});
+
+test('Dashboard — onglet Collègues : choisir un mois ne garde que ses passages', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirStats(page, baseURL);
+  await page.getByLabel('Période des statistiques collègues').selectOption('2026-12');
+  const texte = await page.locator('body').innerText();
+  const avant = lib => { const i = texte.indexOf(lib); return texte.slice(Math.max(0, i - 12), i).trim(); };
+  expect(avant('Passages')).toMatch(/2$/);              // r2 et r4 seulement
+  expect(texte).toContain('0 %');                       // 0 Oui sur 2 (Non, Partiellement)
+  expect(texte).toContain('20 min');
+  await page.getByLabel('Période des statistiques collègues').selectOption('2026-11');
+  expect(await page.locator('body').innerText()).toContain('100 %');   // 1 Oui sur 1 évaluable ; « Sans objet » exclu
+  expect(errs).toEqual([]);
+});
+
+test('Dashboard — onglet Collègues : sans fiche, un message clair et aucun chiffre inventé', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirStats(page, baseURL, { fiches: [], rattachements: [] });
+  await expect(page.getByText('Aucune fiche pour l\'instant')).toBeVisible();
+  await expect(page.getByText('Taux de résolution')).toHaveCount(0);
+  expect(errs).toEqual([]);
+});

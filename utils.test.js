@@ -1344,3 +1344,49 @@ describe('import d\'un fichier de liste (prototype)', () => {
     assert.equal(analyserListeCollegues(t)[0].prenom, 'Éléonore');
   });
 });
+
+describe('statistiques du suivi des collègues — règles validées le 04/12/2026', () => {
+  const { suiviStats, suiviPeriode } = require('./utils.js');
+  const d = () => ({
+    fiches: [{ id: 'f1', service: 'Social' }, { id: 'f2', service: 'RH' }, { id: 'f3', service: 'Social' }],
+    rattachements: [
+      { id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-10', outils: ['Mail pro', 'Teams / visio'], nature: 'Prise en main', minutes: 10, resolu: 'Oui', suite: '' },
+      { id: 'r2', ficheId: 'f1', atelierId: 'a2', date: '2026-12-01', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'x' },
+      { id: 'r3', ficheId: 'f2', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' },
+      { id: 'r4', ficheId: 'f3', atelierId: 'a3', date: '2026-12-05', outils: ['Intranet'], nature: 'Accompagnement', minutes: 20, resolu: 'Partiellement', suite: 'y' }] });
+  it('toute la période : un collègue venu deux fois compte une fois, deux passages', () => {
+    const s = suiviStats(d());
+    assert.equal(s.collegues, 3); assert.equal(s.passages, 4); assert.equal(s.ateliers, 3); assert.equal(s.suitesOuvertes, 2);
+  });
+  it('taux de résolution : Oui / (Oui + Partiellement + Non), « Sans objet » exclu et compté à part', () => {
+    const r = suiviStats(d()).resolution;
+    assert.deepEqual([r.oui, r.partiellement, r.non, r.sansObjet, r.base, r.taux], [1, 1, 1, 1, 3, 33]);
+  });
+  it('temps : seulement le temps individuel, somme des minutes', () => { assert.equal(suiviStats(d()).minutes, 30); });
+  it('par service : collègues distincts et passages ; service vide regroupé', () => {
+    const x = d(); x.fiches.push({ id: 'f4', service: ' ' }); x.rattachements.push({ id: 'r5', ficheId: 'f4', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' });
+    const s = suiviStats(x).parService;
+    assert.deepEqual(s.find(g => g.cle === 'Social'), { cle: 'Social', passages: 3, collegues: 2 });
+    assert.deepEqual(s.find(g => g.cle === 'RH'), { cle: 'RH', passages: 1, collegues: 1 });
+    assert.deepEqual(s.find(g => g.cle === 'Non renseigné'), { cle: 'Non renseigné', passages: 1, collegues: 1 });
+  });
+  it('par outil : un passage compte pour chacun de ses outils, sans outil regroupé', () => {
+    const o = Object.fromEntries(suiviStats(d()).parOutil.map(g => [g.cle, g.passages]));
+    assert.deepEqual(o, { 'Mail pro': 2, 'Teams / visio': 1, 'Intranet': 1, 'Aucun outil précisé': 1 });
+  });
+  it('par mois : ordre chronologique, collègues distincts par mois', () => {
+    const m = suiviStats(d()).parMois;
+    assert.deepEqual(m.map(g => [g.cle, g.passages, g.collegues]), [['2026-11', 2, 2], ['2026-12', 2, 2]]);
+  });
+  it('période : un mois ne garde que les passages de ce mois (bornes comprises)', () => {
+    const s = suiviStats(d(), suiviPeriode('2026-12'));
+    assert.deepEqual([s.passages, s.collegues, s.minutes, s.resolution.oui, s.resolution.base, s.resolution.taux], [2, 2, 20, 0, 2, 0]);
+    assert.deepEqual(suiviPeriode('2026-02'), { de: '2026-02-01', a: '2026-02-28' });
+    assert.deepEqual(suiviPeriode('2026'), { de: '2026-01-01', a: '2026-12-31' });
+    assert.deepEqual(suiviPeriode('tout'), {});
+  });
+  it('aucune donnée : des zéros, taux non calculable (null), jamais 0 inventé', () => {
+    const s = suiviStats({ fiches: [], rattachements: [] });
+    assert.deepEqual([s.collegues, s.passages, s.minutes, s.resolution.taux], [0, 0, 0, null]);
+  });
+});

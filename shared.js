@@ -2893,6 +2893,49 @@ function VueCollegues({entries}){
             r.suite&&CE('div',{style:{fontSize:12,color:suiviSuiteOuverte(r)?'#92400e':'#4a5568'}},(suiviSuiteOuverte(r)?'Suite ouverte : ':'Suite : ')+r.suite),
             edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))));
 }
+// Onglet « 👥 Collègues » du Dashboard (prototype) : statistiques des fiches, règles de calcul validées le 04/12/2026.
+function VueStatsCollegues({entries}){
+  const[data]=React.useState(suiviLire);
+  const[choix,setChoix]=React.useState('tout');
+  const mois=[...new Set(data.rattachements.map(r=>String(r.date||'').slice(0,7)).filter(m=>/^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  const annees=[...new Set(mois.map(m=>m.slice(0,4)))];
+  const st=suiviStats(data,suiviPeriode(choix));
+  const duree=m=>m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');
+  const tuile=(valeur,lib,detail)=>CE('div',{style:{flex:'1 1 130px',minWidth:130,background:'#f8fafc',border:'1px solid #e2e8f0',borderRadius:10,padding:'10px 12px',textAlign:'center'}},
+    CE('div',{style:{fontSize:26,fontWeight:800,color:'#1e3a8a',lineHeight:1.1}},valeur),
+    CE('div',{style:{fontSize:12,fontWeight:700,color:'#4a5568',marginTop:2}},lib),
+    detail&&CE('div',{style:{fontSize:11,color:'#718096',marginTop:2}},detail));
+  const tableau=(titre,lignes,colCollegues)=>CE('div',{style:{flex:'1 1 280px',minWidth:260}},
+    CE('h4',{style:{margin:'12px 0 4px',fontSize:13,color:'#1e3a8a'}},titre),
+    lignes.length===0?CE('p',{style:{fontSize:12,color:'#718096',margin:0}},'—'):CE('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:12}},
+      CE('thead',null,CE('tr',null,CE('th',{style:{textAlign:'left',padding:'4px 6px',color:'#718096'}},''),CE('th',{style:{textAlign:'right',padding:'4px 6px',color:'#718096'}},'Passages'),colCollegues&&CE('th',{style:{textAlign:'right',padding:'4px 6px',color:'#718096'}},'Collègues'))),
+      CE('tbody',null,lignes.map(g=>CE('tr',{key:g.cle,style:{borderTop:'1px solid #edf2f7'}},CE('td',{style:{padding:'4px 6px',fontWeight:600}},g.cle),CE('td',{style:{padding:'4px 6px',textAlign:'right'}},g.passages),colCollegues&&CE('td',{style:{padding:'4px 6px',textAlign:'right'}},g.collegues))))));
+  const r=st.resolution;
+  return CE('div',null,
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : calculé à partir des fiches de ce navigateur (aucun envoi au serveur).'),
+    data.fiches.length===0?CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'):CE('div',null,
+      CE('label',{style:{fontSize:13,fontWeight:700,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 10px'}},'Période',
+        CE('select',{'aria-label':'Période des statistiques collègues',style:{padding:'6px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13},value:choix,onChange:e=>setChoix(e.target.value)},
+          CE('option',{value:'tout'},'Toute la période'),
+          annees.map(a=>CE('option',{key:a,value:a},'Année '+a)),
+          mois.map(m=>CE('option',{key:m,value:m},m)))),
+      CE('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},
+        tuile(st.collegues,'Collègues suivis','nombre de fiches'),
+        tuile(st.passages,'Passages','un collègue venu 3 fois = 3'),
+        tuile(st.ateliers,'Ateliers concernés'),
+        tuile(st.suitesOuvertes,'Suites ouvertes'),
+        tuile(r.taux===null?'—':r.taux+' %','Taux de résolution',r.base?('Oui sur '+r.base+' (hors « sans objet » : '+r.sansObjet+')'):('aucun passage évaluable · sans objet : '+r.sansObjet)),
+        tuile(duree(st.minutes),'Temps individuel','hors durée des ateliers')),
+      CE('div',{style:{display:'flex',flexWrap:'wrap',gap:16}},
+        tableau('Par service',st.parService,true),tableau('Par outil abordé',st.parOutil,false),tableau('Par nature',st.parNature,false),tableau('Par mois',st.parMois,true)),
+      CE('details',{style:{marginTop:14,fontSize:12,color:'#4a5568'}},CE('summary',{style:{cursor:'pointer',fontWeight:700}},'Comment c\'est calculé'),
+        CE('ul',{style:{margin:'6px 0 0',paddingLeft:18}},
+          CE('li',null,'Collègues suivis : nombre de fiches. Un collègue venu 3 fois compte pour 1 collègue et 3 passages.'),
+          CE('li',null,'Taux de résolution : « Oui » divisé par (Oui + Partiellement + Non). « Sans objet » est exclu et compté à part.'),
+          CE('li',null,'Temps individuel : seulement le temps hors séance saisi dans les fiches ; la durée de l\'atelier n\'est jamais recopiée.'),
+          CE('li',null,'Par outil : un passage compte pour chacun de ses outils (la somme dépasse donc le nombre de passages).'),
+          CE('li',null,'Période : la date de l\'atelier auquel le passage est rattaché.')))));
+}
 function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,onDuplicate,canDelete,onAskDelete,ongletInitial='detail'}){
   const[panelStatut,setPanelStatut]=React.useState('');
   const[panelInscrits,setPanelInscrits]=React.useState('');
@@ -7146,7 +7189,8 @@ function VueDashboardTabs({entries, conseillers, sansBilans, anneesChargees}){
     {id:'graphiques', ico:'📊', label:'Analyse'},
     {id:'bilans',     ico:'📈', label:'Bilans'},   // mensuel et trimestriel réunis (AG-037)
     {id:'avis',       ico:'💬', label:'Avis par atelier'},
-  ].filter(t=>!sansBilans||t.id==='dashboard'||t.id==='graphiques');
+    {id:'collegues',  ico:'👥', label:'Collègues'},   // prototype du bac à sable : suivi des collègues
+  ].filter(t=>!sansBilans||t.id==='dashboard'||t.id==='graphiques'||t.id==='collegues');
   // Plein écran (demande du 25/10/2026) : pour projeter le Dashboard sur une
   // télé ou un écran de réunion, sans barre d'adresse ni menus. Bouton absent
   // là où le navigateur ne le permet pas (iPhone). Échap pour sortir.
@@ -7201,7 +7245,8 @@ function VueDashboardTabs({entries, conseillers, sansBilans, anneesChargees}){
       tab==='dashboard'  && CE(VueDashboard,{entries}),
       tab==='graphiques' && CE(VueGraphiques,{entries,anneesChargees}),
       tab==='bilans'     && CE(VueBilans,{entries,anneesChargees}),
-      tab==='avis'       && CE(VueAvisAteliers,{entries}))
+      tab==='avis'       && CE(VueAvisAteliers,{entries}),
+      tab==='collegues'  && CE(VueStatsCollegues,{entries}))
    )
   );
 }

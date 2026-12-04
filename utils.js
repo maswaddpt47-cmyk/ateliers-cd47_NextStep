@@ -484,6 +484,47 @@ function decoderFichierListe(octets) {
   try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (_) { t = new TextDecoder('windows-1252').decode(b); }
   return t.replace(/^﻿/, '');
 }
+// ── Statistiques du suivi des collègues (prototype, règles validées par l'utilisateur le 04/12/2026) ─────────
+// - Collègues suivis = nombre de fiches (un collègue venu 3 fois : 1 collègue, 3 passages).
+// - Taux de résolution = « Oui » / (Oui + Partiellement + Non) ; « Sans objet » est exclu et compté à part.
+// - Temps = seulement le temps individuel hors séance ; la durée de l'atelier n'est jamais recopiée dans les fiches.
+// periode : { de: 'AAAA-MM-JJ', a: 'AAAA-MM-JJ' } (bornes comprises, facultatives) ; la date d'un passage est celle de son atelier.
+function suiviStats(d, periode) {
+  const p = periode || {};
+  const dans = r => (!p.de || String(r.date || '') >= p.de) && (!p.a || String(r.date || '') <= p.a);
+  const rs = (d.rattachements || []).filter(dans);
+  const fiche = id => (d.fiches || []).find(f => f.id === id) || {};
+  const distincts = l => new Set(l).size;
+  const cpt = (liste, cleDe) => { const m = new Map(); liste.forEach(x => cleDe(x).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return m; };
+  const oui = rs.filter(r => r.resolu === 'Oui').length, part = rs.filter(r => r.resolu === 'Partiellement').length, non = rs.filter(r => r.resolu === 'Non').length;
+  const base = oui + part + non;
+  const parGroupe = cleDe => {
+    const m = new Map();
+    rs.forEach(r => { const k = cleDe(r); const g = m.get(k) || { cle: k, passages: 0, fiches: new Set() }; g.passages++; g.fiches.add(r.ficheId); m.set(k, g); });
+    return [...m.values()].map(g => ({ cle: g.cle, passages: g.passages, collegues: g.fiches.size }));
+  };
+  const tri = (l, parCle) => l.sort((x, y) => parCle ? String(x.cle).localeCompare(String(y.cle)) : (y.passages - x.passages) || String(x.cle).localeCompare(String(y.cle)));
+  return {
+    collegues: distincts(rs.map(r => r.ficheId)),
+    passages: rs.length,
+    ateliers: distincts(rs.map(r => r.atelierId)),
+    suitesOuvertes: rs.filter(suiviSuiteOuverte).length,
+    resolution: { oui, partiellement: part, non, sansObjet: rs.length - base, base, taux: base ? Math.round(100 * oui / base) : null },
+    minutes: rs.reduce((n, r) => n + (parseInt(r.minutes) || 0), 0),
+    parService: tri(parGroupe(r => (fiche(r.ficheId).service || '').trim() || 'Non renseigné')),
+    parNature: tri(parGroupe(r => r.nature || 'Non renseignée')),
+    parMois: tri(parGroupe(r => String(r.date || '').slice(0, 7) || 'Sans date'), true),
+    parOutil: tri([...cpt(rs, r => (r.outils && r.outils.length) ? r.outils : ['Aucun outil précisé'])].map(([cle, passages]) => ({ cle, passages }))),
+  };
+}
+// Choix de période du tableau de bord : « tout », une année « AAAA » ou un mois « AAAA-MM » → bornes.
+function suiviPeriode(choix) {
+  const c = String(choix || 'tout');
+  if (/^\d{4}$/.test(c)) return { de: c + '-01-01', a: c + '-12-31' };
+  const m = /^(\d{4})-(\d{2})$/.exec(c);
+  if (m) return { de: c + '-01', a: c + '-' + String(new Date(parseInt(m[1]), parseInt(m[2]), 0).getDate()).padStart(2, '0') };
+  return {};
+}
 // Une suite est « ouverte » quand elle est écrite et que le point n'est pas résolu (« Oui »).
 function suiviSuiteOuverte(r) { return !!(r && String(r.suite == null ? '' : r.suite).trim() && r.resolu !== 'Oui'); }
 // Opérations sur les données {fiches, rattachements} : jamais de modification en place, toujours un nouvel objet.
@@ -1387,6 +1428,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }
