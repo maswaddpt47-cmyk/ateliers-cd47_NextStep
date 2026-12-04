@@ -1244,3 +1244,36 @@ describe('nouveauxDepuis — siens (Index : chacun ne voit que ses ateliers)', (
     assert.deepEqual(nouveauxDepuis(E, 3, 'Alice Fictive').map(e => e._id), ['b', 'c']);
   });
 });
+
+describe('suivi des collègues — coller la liste des présents (prototype)', () => {
+  const { analyserListeCollegues, rapprocherCollegues, outilsPourTheme, cleCollegue } = require('./utils.js');
+  it('liste Excel (tabulations) : colonnes nom, prénom, fonction, service, site ; en-tête ignorée', () => {
+    const r = analyserListeCollegues('Nom\tPrénom\tFonction\tService\tSite\nDU TEST\tAlice\tAgent\tRH\tAgen\nEXEMPLE\tBob\t\tSocial\t');
+    assert.equal(r.length, 2);
+    assert.deepEqual(r[0], { nom: 'DU TEST', prenom: 'Alice', fonction: 'Agent', service: 'RH', site: 'Agen' });
+    assert.equal(r[1].service, 'Social');
+  });
+  it('un nom par ligne : « Prénom NOM », « NOM Prénom », puces et numéros retirés', () => {
+    const r = analyserListeCollegues('1. Alice DU TEST\n- EXEMPLE Bob\nClaire Fictive\n\n');
+    assert.deepEqual(r.map(x => [x.nom, x.prenom]), [['DU TEST', 'Alice'], ['EXEMPLE', 'Bob'], ['Fictive', 'Claire']]);
+  });
+  it('point-virgule sans prénom : le nom complet de la première colonne est séparé', () => {
+    const r = analyserListeCollegues('DU TEST Alice;;Agent;RH');
+    assert.deepEqual([r[0].nom, r[0].prenom, r[0].fonction, r[0].service], ['DU TEST', 'Alice', 'Agent', 'RH']);
+  });
+  it('texte vide : aucune ligne', () => { assert.deepEqual(analyserListeCollegues(''), []); assert.deepEqual(analyserListeCollegues(null), []); });
+  it('rapprochement : fiche retrouvée sans tenir compte des accents ni de la casse ; nouveau ; doublon ; incomplet ; même nom', () => {
+    const fiches = [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob' }];
+    const lignes = analyserListeCollegues('Zoe FICTIVE\nBob EXEMPLE\nbob exemple\nAlice DU TEST\nClaire EXEMPLE\n;;Agent');
+    const r = rapprocherCollegues(lignes, fiches);
+    assert.deepEqual(r.map(x => x.statut), ['existant', 'existant', 'doublon', 'nouveau', 'nouveau', 'incomplet']);
+    assert.equal(r[0].ficheId, 'f1');
+    assert.equal(r[4].memeNom, true);   // Claire EXEMPLE : une fiche « Exemple » existe déjà (Bob)
+    assert.equal(r[3].memeNom, false);
+  });
+  it('clé de fiche : accents et casse sans effet', () => { assert.equal(cleCollegue({ nom: 'Éxemple', prenom: 'ZOÉ' }), cleCollegue({ nom: 'exemple', prenom: 'zoe' })); });
+  it('outils précochés d\'après le thème de l\'atelier', () => {
+    assert.deepEqual(outilsPourTheme('Prise en main de Teams et des mails'), ['Mail pro', 'Teams / visio']);
+    assert.deepEqual(outilsPourTheme('Démarches en ligne'), []);
+  });
+});

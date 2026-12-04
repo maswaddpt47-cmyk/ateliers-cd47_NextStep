@@ -1,0 +1,114 @@
+// Suivi des collègues (prototype du bac à sable, 04/12/2026) : coller la liste des présents, rapprocher des fiches connues,
+// rattacher le groupe. Noms fictifs ; les fiches restent dans le navigateur (aucune écriture au serveur). Serveur simulé.
+const { test, expect } = require('@playwright/test');
+
+const ENTREE = { _id: 'e1', _n: 1, statut: 'Planifié', date: '2026-12-01', horaire: '09:00', ampm: 'AM', orienteur: 'CCAS', commune: 'AGEN (47000)', lieu: 'Mairie', thematique: 'Démarches en ligne', inscrits: 8, presents: 0, public: 'Séniors', conseiller: 'Alice Martin', co_animateur: '', structure_partenaire: '', residence: '', remarques: '', materiel: [], nb_ordinateurs: '', ouvert_a_tous: 'Non' };
+const STRUCTURES = ['France Services Santé', 'Mission locale'];
+
+async function serveur(page, { role = 'user', entree = ENTREE } = {}) {
+  const etat = { ecritures: [], listes: [] };
+  await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
+    const q = new URLSearchParams(route.request().postData() || ''); const url = route.request().url();
+    const action = q.get('action') || new URL(url).searchParams.get('action');
+    let r = { ok: true };
+    if (action === 'checkPassword') r = { ok: true, role, token: 'c'.repeat(64) };
+    else if (action === 'getComptes') r = { ok: true, comptes: [{ conseiller: 'Alice Martin', role: 'admin', actif: 'OUI' }, { conseiller: 'Bruno Durand', role: 'user', actif: 'OUI' }], maintenance: false, maintenance_msg: '' };
+    else if (action === 'getAll') r = { ok: true, years: [2026], entries: [entree], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand', 'Claire Petit'], publics: ['Séniors'], materiels: [], structures: STRUCTURES }, visibility: { saisie: true, historique: true, dashboard: true, carte: true, bingo: true, calendrier: true, agenda: true, roadmap: true, gestion_ordi: true }, conseiller_colors: {}, conseillers_inactifs: [], stockOrdinateurs: 10, materielsCaches: [], tickets: { nouveaux: 0, derniere_reponse: '' } };
+    else if (action === 'saveEntry') { const e = JSON.parse(q.get('entry') || '{}'); etat.ecritures.push(e); r = { ok: true, _id: e._id }; }
+    else if (action === 'saveLists') { etat.listes.push(JSON.parse(q.get('lists') || '{}')); }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
+  });
+  return etat;
+}
+
+async function connecter(page, baseURL, pageHtml = 'index.html') {
+  await page.goto(baseURL + '/' + pageHtml, { waitUntil: 'networkidle', timeout: 20000 });
+  const pwd = page.locator('input[type="password"]').first();
+  if (await pwd.isVisible({ timeout: 4000 }).catch(() => false)) {
+    await page.locator('select').first().selectOption({ label: 'Alice Martin' }).catch(() => {});   // l'animatrice de l'atelier témoin
+    await pwd.fill('test');
+    await page.getByRole('button', { name: /Connexion/ }).click();
+    await page.waitForTimeout(1200);
+  }
+  const acces = page.getByText('Accéder à mes ateliers');
+  if (await acces.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await page.locator('select.accueil-select').selectOption({ index: 1 });
+    await acces.click();
+    await page.waitForTimeout(600);
+  }
+}
+
+
+const CLE = 'suivi_collegues_proto_v1';
+const DEJA = { fiches: [{ id: 'sf_zoe', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen', cree: '2026-11-10' }],
+  rattachements: [{ id: 'sr_1', ficheId: 'sf_zoe', atelierId: 'e0', date: '2026-11-10', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' }] };
+
+async function ouvrirOnglet(page, baseURL, initial) {
+  if (initial) await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
+  await connecter(page, baseURL);
+  await page.getByText('Démarches en ligne').first().click();
+  const volet = page.locator('.side-panel.open');
+  await volet.getByRole('tab', { name: /Collègues/ }).click();
+  return volet;
+}
+
+test('Volet — Collègues : liste collée, analysée, rattachée en un geste ; rien n\'est écrit au serveur', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const etat = await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL);
+  await expect(volet.getByText('Aucun pour l\'instant.')).toBeVisible();
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('Nom\tPrénom\tFonction\tService\nDU TEST\tAlice\tAgent\tRH\nEXEMPLE\tBob\t\tSocial\nbob exemple');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
+  await expect(volet.locator('[data-ligne="doublon"]')).toHaveCount(1);
+  await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
+  await expect(volet.locator('[data-rattache]')).toHaveCount(2);
+  await expect(volet.getByText('Collègues rattachés à cet atelier (2)')).toBeVisible();
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+  expect(stock.fiches.length).toBe(2); expect(stock.rattachements.length).toBe(2);
+  expect(stock.rattachements[0].resolu).toBe('Sans objet'); expect(stock.rattachements[0].minutes).toBe(0);
+  expect(etat.ecritures).toEqual([]);   // prototype : aucun envoi au serveur
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : un collègue déjà suivi est retrouvé avec sa suite ouverte, sans doublon de fiche', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, DEJA);
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('Zoe FICTIVE\nClaire FICTIVE');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="existant"]')).toContainText('Déjà suivi (1 autre atelier)');
+  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('même nom qu\'une autre fiche');
+  await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
+  await expect(volet.getByText('Suite déjà ouverte : rappeler jeudi')).toBeVisible();
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+  expect(stock.fiches.length).toBe(2);   // Zoé réutilisée, seule Claire est créée
+  expect(stock.rattachements.length).toBe(3);
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : outils précochés d\'après le thème, un seul choix pour le groupe, suite saisie par collègue', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page, { entree: { ...ENTREE, thematique: 'Teams et messagerie' } });
+  await page.addInitScript(() => { try { localStorage.removeItem('suivi_collegues_proto_v1'); } catch (_) {} });
+  await connecter(page, baseURL);
+  await page.getByText('Teams et messagerie').first().click();
+  const volet = page.locator('.side-panel.open');
+  await volet.getByRole('tab', { name: /Collègues/ }).click();
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('Alice DU TEST');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.getByLabel('Teams / visio')).toBeChecked();
+  await expect(volet.getByLabel('Mail pro')).toBeChecked();
+  await expect(volet.getByLabel('Intranet')).not.toBeChecked();
+  await volet.getByLabel('Intranet').check();
+  await volet.getByRole('button', { name: /Rattacher 1 collègue/ }).click();
+  await expect(volet.getByText(/Outils : Mail pro, Teams \/ visio, Intranet|Outils : Teams \/ visio, Mail pro, Intranet|Outils : .*Intranet/)).toBeVisible();
+  await volet.getByLabel('Suite à donner pour DU TEST').fill('revoir la messagerie');
+  await volet.getByLabel('Suite à donner pour DU TEST').blur();
+  const stock = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1')));
+  expect(stock.rattachements[0].suite).toBe('revoir la messagerie');
+  expect(errs).toEqual([]);
+});

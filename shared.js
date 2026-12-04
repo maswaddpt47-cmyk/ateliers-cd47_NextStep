@@ -2715,6 +2715,89 @@ function lireLienRappel(){
   return {fragment,id,annee,volet};
 }
 
+// ── Suivi des collègues (prototype du bac à sable, 04/12/2026) ───────────────────────────────────────────
+// Onglet « 👥 Collègues » du volet : coller la liste des présents, voir ce qui est déjà suivi, rattacher le groupe en une fois.
+// Les fiches restent DANS CE NAVIGATEUR (aucun envoi au serveur) : le stockage attend les décisions du DPD (note du 04/12/2026).
+const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';
+function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[]};}catch(_){return{fiches:[],rattachements:[]};}}
+function suiviEcrire(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
+function SuiviCollegues({atelier}){
+  const idA=atelier&&atelier._id;
+  const[data,setData]=React.useState(suiviLire);
+  const[ouvert,setOuvert]=React.useState(false);
+  const[texte,setTexte]=React.useState('');
+  const[analyse,setAnalyse]=React.useState(null);
+  const[coches,setCoches]=React.useState({});
+  const[outils,setOutils]=React.useState([]);   // précochés d'après le thème par l'effet ci-dessous
+  const[nature,setNature]=React.useState(SUIVI_NATURES[0]);
+  const[minutes,setMinutes]=React.useState('0');
+  const[resolu,setResolu]=React.useState(SUIVI_RESOLU[0]);
+  React.useEffect(()=>{setOuvert(false);setTexte('');setAnalyse(null);setCoches({});setOutils(outilsPourTheme(atelier&&atelier.thematique));setData(suiviLire());},[idA]);
+  const ficheDe=id=>data.fiches.find(f=>f.id===id)||{};
+  const ici=data.rattachements.filter(r=>r.atelierId===idA);
+  const autresAteliers=ficheId=>data.rattachements.filter(r=>r.ficheId===ficheId&&r.atelierId!==idA);
+  function lancerAnalyse(){
+    const r=rapprocherCollegues(analyserListeCollegues(texte),data.fiches).map(x=>x.statut==='existant'&&ici.some(i=>i.ficheId===x.ficheId)?{...x,statut:'deja'}:x);
+    setAnalyse(r);const c={};r.forEach((x,i)=>{c[i]=x.statut==='nouveau'||x.statut==='existant';});setCoches(c);
+  }
+  function enregistrer(){
+    if(!analyse)return;
+    const d={fiches:[...data.fiches],rattachements:[...data.rattachements]};let nouvelles=0,n=0;
+    analyse.forEach((x,i)=>{
+      if(!coches[i]||!(x.statut==='nouveau'||x.statut==='existant'))return;
+      let fid=x.ficheId;
+      if(x.statut==='nouveau'){fid='sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);d.fiches.push({id:fid,nom:x.nom,prenom:x.prenom,fonction:x.fonction,service:x.service,site:x.site,cree:new Date().toISOString().slice(0,10)});nouvelles++;}
+      d.rattachements.push({id:'sr_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ficheId:fid,atelierId:idA,date:atelier.date||'',outils:[...outils],nature,minutes:Math.max(0,parseInt(minutes)||0),resolu,suite:''});n++;
+    });
+    if(!n){if(typeof showToast==='function')showToast('Aucun collègue coché',false);return;}
+    if(!suiviEcrire(d)){if(typeof showToast==='function')showToast('❌ Enregistrement impossible dans ce navigateur',false);return;}
+    setData(d);setAnalyse(null);setTexte('');setOuvert(false);
+    if(typeof showToast==='function')showToast('✅ '+n+' collègue'+(n>1?'s':'')+' rattaché'+(n>1?'s':'')+(nouvelles?' ('+nouvelles+' nouvelle'+(nouvelles>1?'s':'')+' fiche'+(nouvelles>1?'s':'')+')':''));
+  }
+  function majSuite(id,v){const d={...data,rattachements:data.rattachements.map(r=>r.id===id?{...r,suite:v}:r)};setData(d);suiviEcrire(d);}
+  function retirer(id){const d={...data,rattachements:data.rattachements.filter(r=>r.id!==id)};setData(d);suiviEcrire(d);}
+  const bouton={padding:'8px 14px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
+  const badge=(t,c,b)=>CE('span',{style:{fontSize:10,fontWeight:800,color:c,background:b,borderRadius:6,padding:'1px 6px',marginLeft:6}},t);
+  return CE('div',null,
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : les fiches restent dans ce navigateur et ne partent pas au serveur. Aucune donnée réelle d\'agent à saisir pour l\'instant.'),
+    CE('h4',{style:{margin:'4px 0 6px',fontSize:14}},'Collègues rattachés à cet atelier ('+ici.length+')'),
+    ici.length===0&&CE('p',{style:{fontSize:13,color:'#718096',margin:'0 0 10px'}},'Aucun pour l\'instant.'),
+    ici.map(r=>{const f=ficheDe(r.ficheId),autres=autresAteliers(r.ficheId);return CE('div',{key:r.id,'data-rattache':r.ficheId,style:{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 10px',marginBottom:6}},
+      CE('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+        CE('strong',{style:{fontSize:13}},(f.prenom?f.prenom+' ':'')+(f.nom||'?')),
+        autres.length>0&&badge('déjà suivi sur '+autres.length+' autre'+(autres.length>1?'s':'')+' atelier'+(autres.length>1?'s':''),'#1e40af','#dbeafe'),
+        CE('button',{type:'button','aria-label':'Retirer '+(f.nom||''),onClick:()=>retirer(r.id),style:{marginLeft:'auto',background:'none',border:'none',cursor:'pointer',color:'#a0aec0',fontSize:14}},'✕')),
+      CE('div',{style:{fontSize:11,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')||'—'),
+      CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+(r.outils.length?r.outils.join(', '):'—')+' · '+r.nature+' · résolu : '+r.resolu),
+      autres.filter(a=>a.suite&&a.resolu!=='Oui').map(a=>CE('div',{key:a.id,style:{fontSize:12,color:'#92400e',marginTop:3}},'Suite déjà ouverte : '+a.suite)),
+      CE('input',{'aria-label':'Suite à donner pour '+(f.nom||''),style:{...champ,marginTop:6},placeholder:'Suite à donner (facultatif)',defaultValue:r.suite,onBlur:e=>{if(e.target.value!==r.suite)majSuite(r.id,e.target.value);}}));}),
+    !ouvert&&CE('button',{type:'button',style:bouton,onClick:()=>setOuvert(true)},'📋 Coller la liste des présents'),
+    ouvert&&CE('div',{style:{border:'1px solid #c7d2fe',borderRadius:8,padding:10,background:'#f8faff'}},
+      CE('label',{style:{fontSize:13,fontWeight:700}},'Liste des présents',CE('textarea',{'aria-label':'Liste des présents',rows:6,style:{...champ,marginTop:4,fontFamily:'inherit'},placeholder:'Un collègue par ligne.\nColler depuis Excel : Nom, Prénom, Fonction, Service, Site\nOu simplement : Prénom NOM',value:texte,onChange:e=>{setTexte(e.target.value);setAnalyse(null);}})),
+      CE('div',{style:{marginTop:8,display:'flex',gap:8}},CE('button',{type:'button',style:bouton,onClick:lancerAnalyse,disabled:!texte.trim()},'Analyser la liste'),CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:()=>{setOuvert(false);setAnalyse(null);}},'Annuler')),
+      analyse&&CE('div',{style:{marginTop:10}},
+        analyse.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune ligne reconnue.'),
+        analyse.map((x,i)=>CE('label',{key:i,'data-ligne':x.statut,style:{display:'flex',gap:8,alignItems:'flex-start',padding:'5px 0',borderBottom:'1px solid #e2e8f0',fontSize:13,opacity:coches[i]?1:.6,textAlign:'left',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:0}},
+          CE('input',{type:'checkbox',style:{width:18,height:18,margin:'2px 0 0',flexShrink:0},checked:!!coches[i],disabled:!(x.statut==='nouveau'||x.statut==='existant'),onChange:e=>setCoches(c=>({...c,[i]:e.target.checked})),'aria-label':'Rattacher '+x.nom}),
+          CE('span',null,CE('strong',null,(x.prenom?x.prenom+' ':'')+(x.nom||'(sans nom)')),
+            x.statut==='nouveau'&&badge('Nouveau','#065f46','#d1fae5'),
+            x.statut==='existant'&&badge('Déjà suivi ('+autresAteliers(x.ficheId).length+' autre'+(autresAteliers(x.ficheId).length>1?'s':'')+' atelier'+(autresAteliers(x.ficheId).length>1?'s':'')+')','#1e40af','#dbeafe'),
+            x.statut==='deja'&&badge('Déjà rattaché ici','#4a5568','#edf2f7'),
+            x.statut==='doublon'&&badge('Doublon dans la liste','#4a5568','#edf2f7'),
+            x.statut==='incomplet'&&badge('Nom manquant','#991b1b','#fee2e2'),
+            x.memeNom&&badge('même nom qu\'une autre fiche : à vérifier','#92400e','#fef3c7'),
+            (x.fonction||x.service||x.site)&&CE('div',{style:{fontSize:11,color:'#718096'}},[x.fonction,x.service,x.site].filter(Boolean).join(' · '))))),
+        CE('h4',{style:{margin:'12px 0 4px',fontSize:13}},'Pour tout le groupe'),
+        CE('div',{style:{fontSize:12,fontWeight:700,marginBottom:2}},'Outil(s) abordé(s) — coche un ou plusieurs'),
+        CE('div',{style:{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginBottom:8}},SUIVI_OUTILS.map(o=>CE('label',{key:o,style:{fontSize:13,display:'flex',gap:6,alignItems:'center',textAlign:'left',textTransform:'none',letterSpacing:0,fontWeight:400,color:'#2d3748',margin:0}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0,flexShrink:0},checked:outils.includes(o),onChange:e=>setOutils(l=>e.target.checked?[...l,o]:l.filter(x=>x!==o))}),o))),
+        CE('div',{style:{display:'grid',gridTemplateColumns:'1fr',gap:8,marginBottom:8}},
+          CE('label',{style:{fontSize:12,fontWeight:700}},'Nature',CE('select',{style:{...champ,marginTop:2},value:nature,onChange:e=>setNature(e.target.value)},SUIVI_NATURES.map(o=>CE('option',{key:o},o)))),
+          CE('label',{style:{fontSize:12,fontWeight:700}},'Temps individuel hors séance (min)',CE('input',{type:'number',min:0,style:{...champ,marginTop:2},value:minutes,onChange:e=>setMinutes(e.target.value)})),
+          CE('label',{style:{fontSize:12,fontWeight:700}},'Résolu ?',CE('select',{style:{...champ,marginTop:2},value:resolu,onChange:e=>setResolu(e.target.value)},SUIVI_RESOLU.map(o=>CE('option',{key:o},o))))),
+        CE('p',{style:{fontSize:11,color:'#718096',margin:'0 0 8px'}},'Un rattachement ne compte aucune minute en plus de l\'atelier (temps individuel : 0 par défaut) et « Sans objet » reste hors du taux de résolution.'),
+        CE('button',{type:'button',style:bouton,onClick:enregistrer},'Rattacher '+Object.keys(coches).filter(k=>coches[k]).length+' collègue(s)'))));
+}
 function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,onDuplicate,canDelete,onAskDelete,ongletInitial='detail'}){
   const[panelStatut,setPanelStatut]=React.useState('');
   const[panelInscrits,setPanelInscrits]=React.useState('');
@@ -2811,7 +2894,7 @@ function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,o
           CE('button',{onClick:closePanel,style:{background:'none',border:'none',fontSize:18,cursor:'pointer',color:'#718096'}},'✕')
         ),
         CE('div',{className:'sp-onglets',role:'tablist'},
-          [['detail','📋 Détail'],['reporting','📊 Reporting']].map(([cle,lib])=>CE('button',{key:cle,type:'button',role:'tab','aria-selected':ongletVolet===cle,className:'sp-onglet'+(ongletVolet===cle?' actif':''),onClick:()=>setOngletVolet(cle)},lib))),
+          [['detail','📋 Détail'],['reporting','📊 Reporting'],['collegues','👥 Collègues']].map(([cle,lib])=>CE('button',{key:cle,type:'button',role:'tab','aria-selected':ongletVolet===cle,className:'sp-onglet'+(ongletVolet===cle?' actif':''),onClick:()=>setOngletVolet(cle)},lib))),
         CE('div',{className:'side-panel-body'},
           ongletVolet==='detail'&&CE(React.Fragment,null,
           // v9.0 : Flux de clôture rapide — toujours visible
@@ -2902,6 +2985,7 @@ function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,o
             CE('textarea',{value:panelNote,onChange:e=>setPanelNote(e.target.value),rows:3,placeholder:'Ajouter une note…',style:{width:'100%',padding:'8px 10px',border:'1.5px solid #e2e8f0',borderRadius:6,fontSize:13,resize:'vertical'}})),
           ),
           // Onglet Reporting (20/11/2026) : liens Partage47, fiche bilan, QR code des avis.
+          ongletVolet==='collegues'&&CE(SuiviCollegues,{atelier:panel}),
           ongletVolet==='reporting'&&CE(React.Fragment,null,
           // Avis des stagiaires (AG-021, 04/10/2026) : QR code de l'atelier, en tête de l'onglet et quel que soit
           // le statut : il sert pendant l'atelier, le statut est souvent changé le lendemain ou plus tard (20/11/2026).
@@ -2939,7 +3023,7 @@ function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,o
           CE('div',{id:'fiche-bilan-volet'},CE(FicheBilan,{valeur:panelBilan,onChange:setPanelBilan})),
           )
         ),
-        CE('div',{className:'side-panel-footer',style:{flexDirection:'column',gap:8}},
+        ongletVolet!=='collegues'&&CE('div',{className:'side-panel-footer',style:{flexDirection:'column',gap:8}},
           CE('button',{className:'btn btn-primary',style:{width:'100%',padding:'12px',fontSize:15,fontWeight:700,background:'#16a34a',borderColor:'#16a34a'},onClick:savePanel,disabled:saving},saving?'…':'💾 Enregistrer'),
           CE('div',{style:{display:'flex',gap:6}},
             canDelete&&onAskDelete&&CE('button',{className:'btn btn-danger btn-sm',onClick:()=>{onAskDelete(panel);closePanel();}},'Supprimer'),

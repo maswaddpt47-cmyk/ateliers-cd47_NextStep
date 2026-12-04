@@ -423,6 +423,69 @@ function presentsSuperieursInscrits(e) {
   return parseInt(txt(e.presents), 10) > parseInt(txt(e.inscrits), 10);
 }
 
+// ── Suivi des collègues : prototype du bac à sable (04/12/2026, projet AG-070 / AG-071) ───────────────
+// Coller la liste des présents d'un atelier, la rapprocher des fiches déjà connues, rattacher le groupe en une fois.
+// Prototype : les fiches restent dans le navigateur (aucun envoi au serveur) tant que le stockage n'est pas tranché.
+const SUIVI_OUTILS = ['Mail pro', 'Extranet', 'Vote électronique', 'Intranet', 'Teams / visio', 'Agenda / calendrier', 'Entretiens professionnels', 'Session Windows', 'Autre'];
+const SUIVI_NATURES = ['Prise en main', 'Dépannage', 'Accompagnement', 'Autre'];   // hypothèse : seule « Prise en main » est vue sur la capture du suivi
+const SUIVI_RESOLU = ['Sans objet', 'Oui', 'Partiellement', 'Non'];   // « Sans objet » : hors du taux de résolution, rien n'est fabriqué
+function normCollegue(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function cleCollegue(c) { return normCollegue(c && c.nom) + '|' + normCollegue(c && c.prenom); }
+// Texte collé (une personne par ligne) → lignes {nom, prenom, fonction, service, site}. Colonnes séparées par une tabulation
+// (copier depuis Excel) ou un point-virgule : Nom ; Prénom ; Fonction ; Service ; Site. Sans séparateur : « Prénom NOM » ou « NOM Prénom ».
+function analyserListeCollegues(texte) {
+  const lignes = String(texte == null ? '' : texte).split(/\r?\n/).map(l => l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+  if (!lignes.length) return [];
+  const sep = lignes.some(l => l.includes('\t')) ? '\t' : (lignes.some(l => l.includes(';')) ? ';' : null);
+  const sansEntete = lignes.filter((l, i) => {
+    if (i !== 0 || !sep) return true;
+    const c = l.split(sep).map(normCollegue);
+    return !(c[0] === 'nom' && (c[1] === 'prenom' || c[1] === 'prenoms'));
+  });
+  return sansEntete.map(l => {
+    if (sep) {
+      const c = l.split(sep).map(x => x.trim());
+      const np = c[1] ? { nom: c[0] || '', prenom: c[1] } : nomPrenom(c[0] || '');   // prénom absent : « Prénom NOM » dans la première colonne
+      return { ...np, fonction: c[2] || '', service: c[3] || '', site: c[4] || '' };
+    }
+    return { ...nomPrenom(l), fonction: '', service: '', site: '' };
+  });
+}
+// « Prénom NOM » ou « NOM Prénom » : les mots tout en majuscules forment le nom ; sinon le dernier mot.
+function nomPrenom(texte) {
+  const mots = String(texte || '').trim().split(/\s+/).filter(Boolean);
+  const maj = mots.filter(m => m.length > 1 && m === m.toUpperCase() && /[A-ZÀ-Ý]/.test(m));
+  if (maj.length && maj.length < mots.length) return { nom: maj.join(' '), prenom: mots.filter(m => !maj.includes(m)).join(' ') };
+  if (mots.length <= 1) return { nom: mots[0] || '', prenom: '' };
+  return { nom: mots[mots.length - 1], prenom: mots.slice(0, -1).join(' ') };
+}
+// Rapproche les lignes collées des fiches connues. statut : 'existant' (fiche retrouvée), 'nouveau', 'doublon' (déjà plus haut
+// dans la liste), 'incomplet' (pas de nom). memeNom : une fiche de même nom existe avec un autre prénom (homonyme possible).
+function rapprocherCollegues(lignes, fiches) {
+  const connues = new Map(), parNom = new Map();
+  (fiches || []).forEach(f => { connues.set(cleCollegue(f), f); const n = normCollegue(f.nom); parNom.set(n, (parNom.get(n) || 0) + 1); });
+  const vues = new Set();
+  return (lignes || []).map(l => {
+    const cle = cleCollegue(l);
+    if (!normCollegue(l.nom)) return { ...l, statut: 'incomplet', ficheId: null, memeNom: false };
+    if (vues.has(cle)) return { ...l, statut: 'doublon', ficheId: null, memeNom: false };
+    vues.add(cle);
+    const f = connues.get(cle);
+    if (f) return { ...l, statut: 'existant', ficheId: f.id, memeNom: false };
+    return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
+  });
+}
+// Outils précochés d'après le thème de l'atelier (l'utilisateur corrige ensuite).
+function outilsPourTheme(theme) {
+  const t = normCollegue(theme), r = [];
+  const tests = [['Mail pro', /\bmails?\b|messagerie/], ['Extranet', /extranet/], ['Vote électronique', /\bvote/], ['Intranet', /intranet/], ['Teams / visio', /teams|visio/],
+    ['Agenda / calendrier', /agenda|calendrier/], ['Entretiens professionnels', /entretien/], ['Session Windows', /session|windows/]];
+  tests.forEach(([o, re]) => { if (re.test(t)) r.push(o); });
+  return r;
+}
+
 // ── Liens Partage47 d'un atelier (AG-065, 19/11/2026) ─────────────────────
 // Mêmes règles que l'API (api_lien_partage_valide) : https, hôte partage.lotetgaronne.fr,
 // sans identifiants ni port, sans espace ni guillemet. Un lien n'est rendu cliquable
@@ -1279,6 +1342,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }
