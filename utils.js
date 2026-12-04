@@ -477,6 +477,13 @@ function rapprocherCollegues(lignes, fiches) {
     return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
   });
 }
+// Texte d'un fichier importé (octets) : UTF-8 (avec ou sans BOM), sinon Windows-1252 (export Excel français).
+function decoderFichierListe(octets) {
+  const b = octets instanceof Uint8Array ? octets : new Uint8Array(octets);
+  let t;
+  try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (_) { t = new TextDecoder('windows-1252').decode(b); }
+  return t.replace(/^﻿/, '');
+}
 // Une suite est « ouverte » quand elle est écrite et que le point n'est pas résolu (« Oui »).
 function suiviSuiteOuverte(r) { return !!(r && String(r.suite == null ? '' : r.suite).trim() && r.resolu !== 'Oui'); }
 // Opérations sur les données {fiches, rattachements} : jamais de modification en place, toujours un nouvel objet.
@@ -1380,6 +1387,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }

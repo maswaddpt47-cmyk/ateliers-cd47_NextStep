@@ -1331,3 +1331,16 @@ describe('suivi des collègues — consulter, modifier, supprimer (prototype)', 
     assert.ok(csv.some(l => l.includes('"dire ""bonjour"""') && l.includes('"2026-11-11"') && l.includes('"Mails"')));
   });
 });
+
+describe('import d\'un fichier de liste (prototype)', () => {
+  const { decoderFichierListe, analyserListeCollegues } = require('./utils.js');
+  it('UTF-8 avec BOM : accents conservés, BOM retiré', () => {
+    const t = decoderFichierListe(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('Nom;Prénom\nEMERY;Éléonore', 'utf8')]));
+    assert.equal(t.charCodeAt(0), 78); assert.match(t, /Éléonore/);
+  });
+  it('Windows-1252 (export Excel) : accents retrouvés', () => {
+    const t = decoderFichierListe(Buffer.from('Nom;Prénom\nEMERY;Éléonore', 'latin1'));
+    assert.match(t, /Éléonore/);
+    assert.equal(analyserListeCollegues(t)[0].prenom, 'Éléonore');
+  });
+});

@@ -219,3 +219,23 @@ test('Volet — Collègues : modifier un rattaché depuis l\'atelier (outils, r�
   await expect(volet.getByText(/résolu : Partiellement/)).toBeVisible();
   expect(errs).toEqual([]);
 });
+
+test('Volet — Collègues : un fichier CSV importé (UTF-8, puis Excel) est analysé comme une liste collée', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL);
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  const csv = 'Nom;Prénom;Fonction;Service;Site\nDU TEST;Alice;Assistante;RH;Agen\nEMERY;Éléonore;Gestionnaire;Finances;Nérac\n;Julie;Agent;Routes;Agen\n';
+  await volet.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(csv, 'utf8')]) });
+  await expect(volet.getByLabel('Liste des présents')).toHaveValue(/Éléonore/);
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
+  await expect(volet.locator('[data-ligne="incomplet"]')).toHaveCount(1);
+  await expect(volet.locator('[data-ligne="nouveau"]').nth(1)).toContainText('Éléonore');
+  // export Excel français (Windows-1252) : les accents doivent survivre
+  await volet.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'excel.csv', mimeType: 'text/csv', buffer: Buffer.from('Nom;Prénom\nEMERY;Éléonore\n', 'latin1') });
+  await expect(volet.getByLabel('Liste des présents')).toHaveValue(/Éléonore/);
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('Éléonore');
+  expect(errs).toEqual([]);
+});
