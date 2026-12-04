@@ -1291,6 +1291,10 @@ describe('suivi des collègues — consulter, modifier, supprimer (prototype)', 
     assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Oui' }), false);
     assert.equal(U.suiviSuiteOuverte({ suite: '  ', resolu: 'Non' }), false);
     assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Sans objet' }), true);
+    // état propre à la suite, indépendant de « Résolu ? »
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Non', suiteClose: true }), false);
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Oui', suiteClose: false }), true);
+    assert.equal(U.suiviSuiteOuverte({ suite: '', resolu: 'Non', suiteClose: false }), false);
   });
   it("résumé : une ligne par fiche, triées par nom, avec le nombre d'ateliers et les suites ouvertes", () => {
     const r = U.suiviResume(base());
@@ -1361,6 +1365,12 @@ describe('statistiques du suivi des collègues — règles validées le 04/12/20
   it('taux de résolution : Oui / (Oui + Partiellement + Non), « Sans objet » exclu et compté à part', () => {
     const r = suiviStats(d()).resolution;
     assert.deepEqual([r.oui, r.partiellement, r.non, r.sansObjet, r.base, r.taux], [1, 1, 1, 1, 3, 33]);
+  });
+  it('fermer une suite ne change ni le taux ni les passages, seulement les suites ouvertes', () => {
+    const x = d(), y = d(); y.rattachements = y.rattachements.map(r => r.suite ? { ...r, suiteClose: true } : r);
+    const sx = suiviStats(x), sy = suiviStats(y);
+    assert.deepEqual(sy.resolution, sx.resolution); assert.equal(sy.passages, sx.passages);
+    assert.equal(sy.suitesOuvertes, 0); assert.ok(sx.suitesOuvertes > 0);
   });
   it('temps : seulement le temps individuel, somme des minutes', () => { assert.equal(suiviStats(d()).minutes, 30); });
   it('par service : collègues distincts et passages ; service vide regroupé', () => {

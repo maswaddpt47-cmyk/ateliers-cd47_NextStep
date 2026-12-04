@@ -530,7 +530,14 @@ function suiviPeriode(choix) {
   return {};
 }
 // Une suite est « ouverte » quand elle est écrite et que le point n'est pas résolu (« Oui »).
-function suiviSuiteOuverte(r) { return !!(r && String(r.suite == null ? '' : r.suite).trim() && r.resolu !== 'Oui'); }
+// Une suite est ouverte tant qu'elle n'est pas marquée terminée ; l'état est indépendant de « Résolu ? ».
+// Anciennes données (suiteClose absent) : ouverte sauf si résolu = Oui.
+function suiviSuiteOuverte(r) {
+  if (!r || !String(r.suite == null ? '' : r.suite).trim()) return false;
+  if (r.suiteClose === true) return false;
+  if (r.suiteClose === false) return true;
+  return r.resolu !== 'Oui';
+}
 // Opérations sur les données {fiches, rattachements} : jamais de modification en place, toujours un nouvel objet.
 function suiviSupprimerFiche(d, id) { return { ...d, fiches: d.fiches.filter(f => f.id !== id), rattachements: d.rattachements.filter(r => r.ficheId !== id) }; }
 function suiviMajFiche(d, id, champs) { return { ...d, fiches: d.fiches.map(f => f.id === id ? { ...f, ...champs } : f) }; }

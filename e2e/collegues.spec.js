@@ -60,6 +60,8 @@ test('Volet — Collègues : liste collée, analysée, rattachée en un geste ; 
   await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
   await volet.getByLabel('Liste des présents').fill('Nom\tPrénom\tFonction\tService\nDU TEST\tAlice\tAgent\tRH\nEXEMPLE\tBob\t\tSocial\nbob exemple');
   await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.getByText('Temps individuel hors séance (min)')).toHaveCount(0);   // renseigné ensuite, par passage
+  await expect(volet.getByText('Résolu ?')).toHaveCount(0);
   await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
   await expect(volet.locator('[data-ligne="doublon"]')).toHaveCount(1);
   await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
@@ -171,7 +173,12 @@ test('Page Collègues : modifier l\'identité, refus d\'un doublon avec sa raiso
   await ed.getByRole('button', { name: 'Enregistrer' }).click();
   const r1 = (await lire(page)).rattachements.find(r => r.id === 'sr_1');
   expect(r1.resolu).toBe('Oui'); expect(r1.outils).toEqual(['Mail pro', 'Teams / visio']); expect(r1.suite).toBe('rappeler jeudi');
-  await expect(zoe).not.toContainText('suite ouverte');   // une suite résolue n'est plus « ouverte »
+  await expect(zoe.getByText('Suite ouverte : rappeler jeudi')).toBeVisible();   // « Résolu : Oui » ne ferme plus la suite
+  await zoe.getByRole('button', { name: /Modifier le rattachement du 2026-12-01/ }).click();
+  await zoe.locator('[data-editeur="sr_1"]').getByLabel(/Suite terminée/).check();
+  await zoe.locator('[data-editeur="sr_1"]').getByRole('button', { name: 'Enregistrer' }).click();
+  expect((await lire(page)).rattachements.find(r => r.id === 'sr_1').suiteClose).toBe(true);
+  await expect(zoe.getByText('Suite terminée : rappeler jeudi')).toBeVisible();
   expect(errs).toEqual([]);
 });
 
