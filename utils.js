@@ -436,6 +436,166 @@ function alignerInscrits(e) {
   return true;
 }
 
+// ── Suivi des collègues : prototype du bac à sable (04/12/2026, projet AG-070 / AG-071) ───────────────
+// Coller la liste des présents d'un atelier, la rapprocher des fiches déjà connues, rattacher le groupe en une fois.
+// Prototype : les fiches restent dans le navigateur (aucun envoi au serveur) tant que le stockage n'est pas tranché.
+const SUIVI_OUTILS = ['Mail pro', 'Extranet', 'Vote électronique', 'Intranet', 'Teams / visio', 'Agenda / calendrier', 'Entretiens professionnels', 'Session Windows', 'Autre'];
+const SUIVI_NATURES = ['Prise en main', 'Dépannage', 'Accompagnement', 'Autre'];   // hypothèse : seule « Prise en main » est vue sur la capture du suivi
+const SUIVI_RESOLU = ['Sans objet', 'Oui', 'Partiellement', 'Non'];   // « Sans objet » : hors du taux de résolution, rien n'est fabriqué
+function normCollegue(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function cleCollegue(c) { return normCollegue(c && c.nom) + '|' + normCollegue(c && c.prenom); }
+// Texte collé (une personne par ligne) → lignes {nom, prenom, fonction, service, site}. Colonnes séparées par une tabulation
+// (copier depuis Excel) ou un point-virgule : Nom ; Prénom ; Fonction ; Service ; Site. Sans séparateur : « Prénom NOM » ou « NOM Prénom ».
+function analyserListeCollegues(texte) {
+  const lignes = String(texte == null ? '' : texte).split(/\r?\n/).map(l => l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+  if (!lignes.length) return [];
+  const sep = lignes.some(l => l.includes('\t')) ? '\t' : (lignes.some(l => l.includes(';')) ? ';' : null);
+  const sansEntete = lignes.filter((l, i) => {
+    if (i !== 0 || !sep) return true;
+    const c = l.split(sep).map(normCollegue);
+    return !(c[0] === 'nom' && (c[1] === 'prenom' || c[1] === 'prenoms'));
+  });
+  return sansEntete.map(l => {
+    if (sep) {
+      const c = l.split(sep).map(x => x.trim());
+      const np = c[1] ? { nom: c[0] || '', prenom: c[1] } : nomPrenom(c[0] || '');   // prénom absent : « Prénom NOM » dans la première colonne
+      return { ...np, fonction: c[2] || '', service: c[3] || '', site: c[4] || '' };
+    }
+    return { ...nomPrenom(l), fonction: '', service: '', site: '' };
+  });
+}
+// « Prénom NOM » ou « NOM Prénom » : les mots tout en majuscules forment le nom ; sinon le dernier mot.
+function nomPrenom(texte) {
+  const mots = String(texte || '').trim().split(/\s+/).filter(Boolean);
+  const maj = mots.filter(m => m.length > 1 && m === m.toUpperCase() && /[A-ZÀ-Ý]/.test(m));
+  if (maj.length && maj.length < mots.length) return { nom: maj.join(' '), prenom: mots.filter(m => !maj.includes(m)).join(' ') };
+  if (mots.length <= 1) return { nom: mots[0] || '', prenom: '' };
+  return { nom: mots[mots.length - 1], prenom: mots.slice(0, -1).join(' ') };
+}
+// Rapproche les lignes collées des fiches connues. statut : 'existant' (fiche retrouvée), 'nouveau', 'doublon' (déjà plus haut
+// dans la liste), 'incomplet' (pas de nom). memeNom : une fiche de même nom existe avec un autre prénom (homonyme possible).
+function rapprocherCollegues(lignes, fiches) {
+  const connues = new Map(), parNom = new Map();
+  (fiches || []).forEach(f => { connues.set(cleCollegue(f), f); const n = normCollegue(f.nom); parNom.set(n, (parNom.get(n) || 0) + 1); });
+  const vues = new Set();
+  return (lignes || []).map(l => {
+    const cle = cleCollegue(l);
+    if (!normCollegue(l.nom)) return { ...l, statut: 'incomplet', ficheId: null, memeNom: false };
+    if (vues.has(cle)) return { ...l, statut: 'doublon', ficheId: null, memeNom: false };
+    vues.add(cle);
+    const f = connues.get(cle);
+    if (f) return { ...l, statut: 'existant', ficheId: f.id, memeNom: false };
+    return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
+  });
+}
+// Texte d'un fichier importé (octets) : UTF-8 (avec ou sans BOM), sinon Windows-1252 (export Excel français).
+function decoderFichierListe(octets) {
+  const b = octets instanceof Uint8Array ? octets : new Uint8Array(octets);
+  let t;
+  try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (_) { t = new TextDecoder('windows-1252').decode(b); }
+  return t.replace(/^﻿/, '');
+}
+// ── Statistiques du suivi des collègues (prototype, règles validées par l'utilisateur le 04/12/2026) ─────────
+// - Collègues suivis = nombre de fiches (un collègue venu 3 fois : 1 collègue, 3 passages).
+// - Taux de résolution = « Oui » / (Oui + Partiellement + Non) ; « Sans objet » est exclu et compté à part.
+// - Temps = seulement le temps individuel hors séance ; la durée de l'atelier n'est jamais recopiée dans les fiches.
+// periode : { de: 'AAAA-MM-JJ', a: 'AAAA-MM-JJ' } (bornes comprises, facultatives) ; la date d'un passage est celle de son atelier.
+function suiviStats(d, periode, entries) {
+  const p = periode || {};
+  // Date d'un passage : celle de l'atelier tel qu'il est aujourd'hui (un atelier déplacé change de mois) ; la copie
+  // gardée dans le passage ne sert que si l'atelier n'est plus dans les années chargées (AG-074, constat de Codex).
+  const ateliers = new Map((entries || []).map(e => [e._id, e]));
+  const dateDe = r => String((ateliers.get(r.atelierId) || {}).date || r.date || '');
+  const dans = r => (!p.de || dateDe(r) >= p.de) && (!p.a || dateDe(r) <= p.a);
+  const rs = (d.rattachements || []).filter(dans).map(r => ({ ...r, date: dateDe(r) }));
+  const fiche = id => (d.fiches || []).find(f => f.id === id) || {};
+  const distincts = l => new Set(l).size;
+  const cpt = (liste, cleDe) => { const m = new Map(); liste.forEach(x => cleDe(x).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return m; };
+  const oui = rs.filter(r => r.resolu === 'Oui').length, part = rs.filter(r => r.resolu === 'Partiellement').length, non = rs.filter(r => r.resolu === 'Non').length;
+  const base = oui + part + non;
+  const parGroupe = cleDe => {
+    const m = new Map();
+    rs.forEach(r => { const k = cleDe(r); const g = m.get(k) || { cle: k, passages: 0, fiches: new Set() }; g.passages++; g.fiches.add(r.ficheId); m.set(k, g); });
+    return [...m.values()].map(g => ({ cle: g.cle, passages: g.passages, collegues: g.fiches.size }));
+  };
+  const tri = (l, parCle) => l.sort((x, y) => parCle ? String(x.cle).localeCompare(String(y.cle)) : (y.passages - x.passages) || String(x.cle).localeCompare(String(y.cle)));
+  return {
+    collegues: distincts(rs.map(r => r.ficheId)),
+    passages: rs.length,
+    ateliers: distincts(rs.map(r => r.atelierId)),
+    suitesOuvertes: rs.filter(suiviSuiteOuverte).length,
+    resolution: { oui, partiellement: part, non, sansObjet: rs.length - base, base, taux: base ? Math.round(100 * oui / base) : null },
+    minutes: rs.reduce((n, r) => n + (parseInt(r.minutes) || 0), 0),
+    parService: tri(parGroupe(r => (fiche(r.ficheId).service || '').trim() || 'Non renseigné')),
+    parNature: tri(parGroupe(r => r.nature || 'Non renseignée')),
+    parMois: tri(parGroupe(r => String(r.date || '').slice(0, 7) || 'Sans date'), true),
+    parOutil: tri([...cpt(rs, r => (r.outils && r.outils.length) ? r.outils : ['Aucun outil précisé'])].map(([cle, passages]) => ({ cle, passages }))),
+  };
+}
+// Choix de période du tableau de bord : « tout », une année « AAAA » ou un mois « AAAA-MM » → bornes.
+function suiviPeriode(choix) {
+  const c = String(choix || 'tout');
+  if (/^\d{4}$/.test(c)) return { de: c + '-01-01', a: c + '-12-31' };
+  const m = /^(\d{4})-(\d{2})$/.exec(c);
+  if (m) return { de: c + '-01', a: c + '-' + String(new Date(parseInt(m[1]), parseInt(m[2]), 0).getDate()).padStart(2, '0') };
+  return {};
+}
+// Une suite est « ouverte » quand elle est écrite et que le point n'est pas résolu (« Oui »).
+// Une suite est ouverte tant qu'elle n'est pas marquée terminée ; l'état est indépendant de « Résolu ? ».
+// Anciennes données (suiteClose absent) : ouverte sauf si résolu = Oui.
+function suiviSuiteOuverte(r) {
+  if (!r || !String(r.suite == null ? '' : r.suite).trim()) return false;
+  if (r.suiteClose === true) return false;
+  if (r.suiteClose === false) return true;
+  return r.resolu !== 'Oui';
+}
+// Opérations sur les données {fiches, rattachements} : jamais de modification en place, toujours un nouvel objet.
+function suiviSupprimerFiche(d, id) { return { ...d, fiches: d.fiches.filter(f => f.id !== id), rattachements: d.rattachements.filter(r => r.ficheId !== id) }; }
+function suiviMajFiche(d, id, champs) { return { ...d, fiches: d.fiches.map(f => f.id === id ? { ...f, ...champs } : f) }; }
+function suiviMajRattachement(d, id, champs) { return { ...d, rattachements: d.rattachements.map(r => r.id === id ? { ...r, ...champs } : r) }; }
+function suiviRetirerRattachement(d, id) { return { ...d, rattachements: d.rattachements.filter(r => r.id !== id) }; }
+// Refuse l'identité d'une autre fiche (même nom et même prénom) : renvoie la raison, ou '' si c'est possible.
+function suiviRaisonRefusFiche(d, id, champs) {
+  const cible = { ...(d.fiches.find(f => f.id === id) || {}), ...champs };
+  if (!normCollegue(cible.nom)) return 'Le nom est obligatoire.';
+  const cle = cleCollegue(cible);
+  return d.fiches.some(f => f.id !== id && cleCollegue(f) === cle) ? 'Une autre fiche porte déjà ce nom et ce prénom.' : '';
+}
+// Une ligne par fiche : nombre d'ateliers rattachés et suites ouvertes, triées par nom.
+function suiviResume(d) {
+  return d.fiches.map(f => {
+    const rs = d.rattachements.filter(r => r.ficheId === f.id);
+    return { ...f, nbAteliers: rs.length, suites: rs.filter(suiviSuiteOuverte) };
+  }).sort((x, y) => normCollegue(x.nom + ' ' + x.prenom).localeCompare(normCollegue(y.nom + ' ' + y.prenom)));
+}
+function suiviChercher(resume, texte) {
+  const t = normCollegue(texte);
+  if (!t) return resume;
+  return resume.filter(f => normCollegue([f.nom, f.prenom, f.fonction, f.service, f.site].join(' ')).includes(t));
+}
+// Export : une ligne par rattachement (et une ligne pour une fiche sans atelier). Séparateur « ; », guillemets doublés.
+function suiviCsv(d, entries) {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const ent = new Map((entries || []).map(e => [e._id, e]));
+  const lignes = [['Nom', 'Prénom', 'Fonction', 'Service', 'Site', 'Date atelier', 'Thème atelier', 'Outils', 'Nature', 'Temps individuel (min)', 'Résolu', 'Suite'].map(q).join(';')];
+  suiviResume(d).forEach(f => {
+    const rs = d.rattachements.filter(r => r.ficheId === f.id);
+    if (!rs.length) lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, '', '', '', '', '', '', ''].map(q).join(';'));
+    rs.forEach(r => { const e = ent.get(r.atelierId) || {}; lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, e.date || r.date || '', e.thematique || '', (r.outils || []).join(', '), r.nature, r.minutes, r.resolu, r.suite].map(q).join(';')); });
+  });
+  return lignes.join('\r\n');
+}
+// Outils précochés d'après le thème de l'atelier (l'utilisateur corrige ensuite).
+function outilsPourTheme(theme) {
+  const t = normCollegue(theme), r = [];
+  const tests = [['Mail pro', /\bmails?\b|messagerie/], ['Extranet', /extranet/], ['Vote électronique', /\bvote/], ['Intranet', /intranet/], ['Teams / visio', /teams|visio/],
+    ['Agenda / calendrier', /agenda|calendrier/], ['Entretiens professionnels', /entretien/], ['Session Windows', /session|windows/]];
+  tests.forEach(([o, re]) => { if (re.test(t)) r.push(o); });
+  return r;
+}
+
 // ── Liens Partage47 d'un atelier (AG-065, 19/11/2026) ─────────────────────
 // Mêmes règles que l'API (api_lien_partage_valide) : https, hôte partage.lotetgaronne.fr,
 // sans identifiants ni port, sans espace ni guillemet. Un lien n'est rendu cliquable
@@ -1292,6 +1452,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, alignerInscrits, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }

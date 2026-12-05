@@ -2723,6 +2723,225 @@ function lireLienRappel(){
   return {fragment,id,annee,volet};
 }
 
+// ── Suivi des collègues (prototype du bac à sable, 04/12/2026) ───────────────────────────────────────────
+// Onglet « 👥 Collègues » du volet : coller la liste des présents, voir ce qui est déjà suivi, rattacher le groupe en une fois.
+// Les fiches restent DANS CE NAVIGATEUR (aucun envoi au serveur) : le stockage attend les décisions du DPD (note du 04/12/2026).
+const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';
+function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[]};}catch(_){return{fiches:[],rattachements:[]};}}
+function suiviEcrire(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
+function SuiviCollegues({atelier}){
+  const idA=atelier&&atelier._id;
+  const[data,setData]=React.useState(suiviLire);
+  const[ouvert,setOuvert]=React.useState(false);
+  const[texte,setTexte]=React.useState('');
+  const[analyse,setAnalyse]=React.useState(null);
+  const[coches,setCoches]=React.useState({});
+  const[outils,setOutils]=React.useState([]);   // précochés d'après le thème par l'effet ci-dessous
+  const[nature,setNature]=React.useState(SUIVI_NATURES[0]);
+  const[editId,setEditId]=React.useState(null);
+  React.useEffect(()=>{setEditId(null);setOuvert(false);setTexte('');setAnalyse(null);setCoches({});setOutils(outilsPourTheme(atelier&&atelier.thematique));setData(suiviLire());},[idA]);
+  const ficheDe=id=>data.fiches.find(f=>f.id===id)||{};
+  const ici=data.rattachements.filter(r=>r.atelierId===idA);
+  const autresAteliers=ficheId=>data.rattachements.filter(r=>r.ficheId===ficheId&&r.atelierId!==idA);
+  function lancerAnalyse(){
+    const r=rapprocherCollegues(analyserListeCollegues(texte),data.fiches).map(x=>x.statut==='existant'&&ici.some(i=>i.ficheId===x.ficheId)?{...x,statut:'deja'}:x);
+    setAnalyse(r);const c={};r.forEach((x,i)=>{c[i]=x.statut==='nouveau'||x.statut==='existant';});setCoches(c);
+  }
+  function enregistrer(){
+    if(!analyse)return;
+    const d={fiches:[...data.fiches],rattachements:[...data.rattachements]};let nouvelles=0,n=0;
+    analyse.forEach((x,i)=>{
+      if(!coches[i]||!(x.statut==='nouveau'||x.statut==='existant'))return;
+      let fid=x.ficheId;
+      if(x.statut==='nouveau'){fid='sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);d.fiches.push({id:fid,nom:x.nom,prenom:x.prenom,fonction:x.fonction,service:x.service,site:x.site,cree:new Date().toISOString().slice(0,10)});nouvelles++;}
+      d.rattachements.push({id:'sr_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ficheId:fid,atelierId:idA,date:atelier.date||'',outils:[...outils],nature,minutes:0,resolu:SUIVI_RESOLU[0],suite:'',suiteClose:false});n++;
+    });
+    if(!n){if(typeof showToast==='function')showToast('Aucun collègue coché',false);return;}
+    if(!suiviEcrire(d)){if(typeof showToast==='function')showToast('❌ Enregistrement impossible dans ce navigateur',false);return;}
+    setData(d);setAnalyse(null);setTexte('');setOuvert(false);
+    if(typeof showToast==='function')showToast('✅ '+n+' collègue'+(n>1?'s':'')+' rattaché'+(n>1?'s':'')+(nouvelles?' ('+nouvelles+' nouvelle'+(nouvelles>1?'s':'')+' fiche'+(nouvelles>1?'s':'')+')':''));
+  }
+  function majSuite(id,v){const d={...data,rattachements:data.rattachements.map(r=>r.id===id?{...r,suite:v,suiteClose:v.trim()?!!(r.suite&&r.suiteClose===true):false}:r)};setData(d);suiviEcrire(d);}
+  function retirer(id){const d={...data,rattachements:data.rattachements.filter(r=>r.id!==id)};setData(d);suiviEcrire(d);}
+  const bouton={padding:'8px 14px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
+  const badge=(t,c,b)=>CE('span',{style:{fontSize:10,fontWeight:800,color:c,background:b,borderRadius:6,padding:'1px 6px',marginLeft:6}},t);
+  return CE('div',null,
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : les fiches restent dans ce navigateur et ne partent pas au serveur. Aucune donnée réelle d\'agent à saisir pour l\'instant.'),
+    CE('h4',{style:{margin:'4px 0 6px',fontSize:14}},'Collègues rattachés à cet atelier ('+ici.length+')'),
+    ici.length===0&&CE('p',{style:{fontSize:13,color:'#718096',margin:'0 0 10px'}},'Aucun pour l\'instant.'),
+    ici.map(r=>{const f=ficheDe(r.ficheId),autres=autresAteliers(r.ficheId);return CE('div',{key:r.id,'data-rattache':r.ficheId,style:{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 10px',marginBottom:6}},
+      CE('div',{style:{display:'flex',gap:6,alignItems:'center'}},
+        CE('div',{role:'button',tabIndex:0,'aria-expanded':editId===r.id,'aria-label':'Modifier '+(f.nom||''),onClick:()=>setEditId(editId===r.id?null:r.id),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setEditId(editId===r.id?null:r.id);}},style:{flex:1,display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',cursor:'pointer',userSelect:'none'}},
+          CE('span',{style:{fontSize:12,color:'#718096',width:12}},editId===r.id?'▾':'▸'),
+          CE('strong',{style:{fontSize:13}},(f.prenom?f.prenom+' ':'')+(f.nom||'?')),
+          autres.length>0&&badge('déjà suivi sur '+autres.length+' autre'+(autres.length>1?'s':'')+' atelier'+(autres.length>1?'s':''),'#1e40af','#dbeafe')),
+        CE('button',{type:'button','aria-label':'Retirer '+(f.nom||''),onClick:()=>retirer(r.id),style:{background:'none',border:'none',cursor:'pointer',color:'#a0aec0',fontSize:14}},'✕')),
+      CE('div',{style:{fontSize:11,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')||'—'),
+      CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+(r.outils.length?r.outils.join(', '):'—')+' · '+r.nature+' · résolu : '+r.resolu),
+      autres.filter(suiviSuiteOuverte).map(a=>CE('div',{key:a.id,style:{fontSize:12,color:'#92400e',marginTop:3}},'Suite déjà ouverte : '+a.suite)),
+      editId===r.id?CE(EditeurRattachement,{r,onSave:ch=>{const d=suiviMajRattachement(data,r.id,ch);setData(d);suiviEcrire(d);setEditId(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEditId(null)}):CE('input',{'aria-label':'Suite à donner pour '+(f.nom||''),style:{...champ,marginTop:6},placeholder:'Suite à donner (facultatif)',defaultValue:r.suite,onBlur:e=>{if(e.target.value!==r.suite)majSuite(r.id,e.target.value);}}));}),
+    !ouvert&&CE('button',{type:'button',style:bouton,onClick:()=>setOuvert(true)},'📋 Coller la liste des présents'),
+    ouvert&&CE('div',{style:{border:'1px solid #c7d2fe',borderRadius:8,padding:10,background:'#f8faff'}},
+      CE('label',{style:{fontSize:13,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 8px'}},'📂 Importer un fichier (CSV ou texte)',CE('input',{type:'file',accept:'.csv,.txt,text/csv,text/plain','aria-label':'Importer un fichier de liste',style:{display:'block',marginTop:4,width:'100%',fontSize:13},onChange:e=>{const f=e.target.files&&e.target.files[0];if(!f)return;f.arrayBuffer().then(b=>{setTexte(decoderFichierListe(b));setAnalyse(null);}).catch(()=>{if(typeof showToast==='function')showToast('❌ Fichier illisible',false);});e.target.value='';}})),
+      CE('label',{style:{fontSize:13,fontWeight:700}},'Liste des présents',CE('textarea',{'aria-label':'Liste des présents',rows:6,style:{...champ,marginTop:4,fontFamily:'inherit'},placeholder:'Un collègue par ligne.\nColler depuis Excel : Nom, Prénom, Fonction, Service, Site\nOu simplement : Prénom NOM',value:texte,onChange:e=>{setTexte(e.target.value);setAnalyse(null);}})),
+      CE('div',{style:{marginTop:8,display:'flex',gap:8}},CE('button',{type:'button',style:bouton,onClick:lancerAnalyse,disabled:!texte.trim()},'Analyser la liste'),CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:()=>{setOuvert(false);setAnalyse(null);}},'Annuler')),
+      analyse&&CE('div',{style:{marginTop:10}},
+        analyse.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune ligne reconnue.'),
+        analyse.map((x,i)=>CE('label',{key:i,'data-ligne':x.statut,style:{display:'flex',gap:8,alignItems:'flex-start',padding:'5px 0',borderBottom:'1px solid #e2e8f0',fontSize:13,opacity:coches[i]?1:.6,textAlign:'left',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:0}},
+          CE('input',{type:'checkbox',style:{width:18,height:18,margin:'2px 0 0',flexShrink:0},checked:!!coches[i],disabled:!(x.statut==='nouveau'||x.statut==='existant'),onChange:e=>setCoches(c=>({...c,[i]:e.target.checked})),'aria-label':'Rattacher '+x.nom}),
+          CE('span',null,CE('strong',null,(x.prenom?x.prenom+' ':'')+(x.nom||'(sans nom)')),
+            x.statut==='nouveau'&&badge('Nouveau','#065f46','#d1fae5'),
+            x.statut==='existant'&&badge('Déjà suivi ('+autresAteliers(x.ficheId).length+' autre'+(autresAteliers(x.ficheId).length>1?'s':'')+' atelier'+(autresAteliers(x.ficheId).length>1?'s':'')+')','#1e40af','#dbeafe'),
+            x.statut==='deja'&&badge('Déjà rattaché ici','#4a5568','#edf2f7'),
+            x.statut==='doublon'&&badge('Doublon dans la liste','#4a5568','#edf2f7'),
+            x.statut==='incomplet'&&badge('Nom manquant','#991b1b','#fee2e2'),
+            x.memeNom&&badge('même nom qu\'une autre fiche : à vérifier','#92400e','#fef3c7'),
+            (x.fonction||x.service||x.site)&&CE('div',{style:{fontSize:11,color:'#718096'}},[x.fonction,x.service,x.site].filter(Boolean).join(' · '))))),
+        CE('h4',{style:{margin:'12px 0 4px',fontSize:13}},'Pour tout le groupe'),
+        CE('div',{style:{fontSize:12,fontWeight:700,marginBottom:2}},'Outil(s) abordé(s) — coche un ou plusieurs'),
+        CE('div',{style:{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginBottom:8}},SUIVI_OUTILS.map(o=>CE('label',{key:o,style:{fontSize:13,display:'flex',gap:6,alignItems:'center',textAlign:'left',textTransform:'none',letterSpacing:0,fontWeight:400,color:'#2d3748',margin:0}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0,flexShrink:0},checked:outils.includes(o),onChange:e=>setOutils(l=>e.target.checked?[...l,o]:l.filter(x=>x!==o))}),o))),
+        CE('div',{style:{display:'grid',gridTemplateColumns:'1fr',gap:8,marginBottom:8}},
+          CE('label',{style:{fontSize:12,fontWeight:700}},'Nature',CE('select',{style:{...champ,marginTop:2},value:nature,onChange:e=>setNature(e.target.value)},SUIVI_NATURES.map(o=>CE('option',{key:o},o))))),
+        CE('p',{style:{fontSize:11,color:'#718096',margin:'0 0 8px'}},'Temps individuel et résultat se renseignent ensuite, collègue par collègue (touche son nom). Par défaut : 0 minute, « Sans objet » (hors du taux de résolution).'),
+        CE('button',{type:'button',style:bouton,onClick:enregistrer},'Rattacher '+Object.keys(coches).filter(k=>coches[k]).length+' collègue(s)'))));
+}
+// Éditeur d'un rattachement (outils, nature, temps individuel, résolu, suite) : commun au volet et à la page « Collègues ».
+function EditeurRattachement({r,onSave,onCancel}){
+  const[outils,setOutils]=React.useState(r.outils||[]);
+  const[nature,setNature]=React.useState(r.nature||SUIVI_NATURES[0]);
+  const[minutes,setMinutes]=React.useState(String(r.minutes||0));
+  const[resolu,setResolu]=React.useState(r.resolu||SUIVI_RESOLU[0]);
+  const[suite,setSuite]=React.useState(r.suite||'');
+  const[suiteFinie,setSuiteFinie]=React.useState(!!(r.suite&&!suiviSuiteOuverte(r)));
+  const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
+  const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  const lib={fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 2px',textAlign:'left'};
+  return CE('div',{'data-editeur':r.id,style:{border:'1px solid #c7d2fe',background:'#f8faff',borderRadius:8,padding:10,marginTop:6}},
+    CE('div',{style:lib},'Outil(s) abordé(s)'),
+    CE('div',{style:{display:'flex',flexWrap:'wrap',gap:'4px 12px'}},SUIVI_OUTILS.map(o=>CE('label',{key:o,style:{fontSize:13,display:'flex',gap:6,alignItems:'center',textAlign:'left',textTransform:'none',letterSpacing:0,fontWeight:400,color:'#2d3748',margin:0}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0,flexShrink:0},checked:outils.includes(o),onChange:e=>setOutils(l=>e.target.checked?[...l,o]:l.filter(x=>x!==o))}),o))),
+    CE('label',{style:lib},'Nature',CE('select',{style:{...champ,marginTop:2},value:nature,onChange:e=>setNature(e.target.value)},SUIVI_NATURES.map(o=>CE('option',{key:o},o)))),
+    CE('label',{style:lib},'Temps individuel hors séance (min)',CE('input',{type:'number',min:0,style:{...champ,marginTop:2},value:minutes,onChange:e=>setMinutes(e.target.value)})),
+    CE('label',{style:lib},'Résolu ?',CE('select',{style:{...champ,marginTop:2},value:resolu,onChange:e=>setResolu(e.target.value)},SUIVI_RESOLU.map(o=>CE('option',{key:o},o)))),
+    CE('label',{style:lib},'Suite à donner',CE('input',{style:{...champ,marginTop:2},value:suite,placeholder:'ex : rappeler jeudi',onChange:e=>setSuite(e.target.value)})),
+    suite.trim()&&CE('label',{style:{...lib,display:'flex',gap:6,alignItems:'center',fontWeight:400}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0},checked:suiteFinie,onChange:e=>setSuiteFinie(e.target.checked)}),'Suite terminée (la relance est faite)'),
+    CE('div',{style:{display:'flex',gap:8,marginTop:10}},
+      CE('button',{type:'button',style:bouton,onClick:()=>onSave({outils,nature,minutes:Math.max(0,parseInt(minutes)||0),resolu,suite:suite.trim(),suiteClose:!!suite.trim()&&suiteFinie})},'Enregistrer'),
+      CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:onCancel},'Annuler')));
+}
+// Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
+function VueCollegues({entries}){
+  const[data,setData]=React.useState(suiviLire);
+  const[q,setQ]=React.useState('');
+  const[ouverte,setOuverte]=React.useState(null);
+  const[edit,setEdit]=React.useState(null);     // id du rattachement en cours de modification
+  const[ident,setIdent]=React.useState(null);   // brouillon d'identité de la fiche ouverte
+  const[raison,setRaison]=React.useState('');
+  const resume=suiviResume(data),liste=suiviChercher(resume,q);
+  const nbSuites=resume.reduce((n,f)=>n+f.suites.length,0);
+  const atelier=id=>(entries||[]).find(e=>e._id===id);
+  const ecrire=d=>{setData(d);suiviEcrire(d);};
+  const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
+  const lib={fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 2px',textAlign:'left'};
+  function ouvrir(f){if(ouverte===f.id){setOuverte(null);return;}setOuverte(f.id);setEdit(null);setRaison('');setIdent({nom:f.nom,prenom:f.prenom,fonction:f.fonction,service:f.service,site:f.site});}
+  function enregistrerFiche(id){
+    const r=suiviRaisonRefusFiche(data,id,ident);setRaison(r);
+    if(r)return;
+    ecrire(suiviMajFiche(data,id,{nom:ident.nom.trim(),prenom:ident.prenom.trim(),fonction:ident.fonction.trim(),service:ident.service.trim(),site:ident.site.trim()}));
+    if(typeof showToast==='function')showToast('✅ Fiche enregistrée');
+  }
+  function supprimerFiche(f){
+    if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\nCette action est définitive.'))return;
+    ecrire(suiviSupprimerFiche(data,f.id));setOuverte(null);
+    if(typeof showToast==='function')showToast('🗑️ Fiche supprimée');
+  }
+  function exporter(){
+    try{const blob=new Blob(['﻿'+suiviCsv(data,entries)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='suivi-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    catch(_){if(typeof showToast==='function')showToast('❌ Export impossible',false);}
+  }
+  return CE('div',{className:'card',style:{maxWidth:820}},
+    CE('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:6}},
+      CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
+      resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : les fiches restent dans ce navigateur et ne partent pas au serveur. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'),
+    resume.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant.'),
+    resume.length>0&&CE('div',null,
+      CE('div',{style:{display:'flex',gap:12,flexWrap:'wrap',fontSize:13,marginBottom:8}},
+        CE('span',null,CE('strong',null,resume.length),' collègue'+(resume.length>1?'s':'')+' suivi'+(resume.length>1?'s':'')),
+        CE('span',null,CE('strong',null,data.rattachements.length),' rattachement'+(data.rattachements.length>1?'s':'')),
+        CE('span',null,CE('strong',null,nbSuites),' suite'+(nbSuites>1?'s':'')+' ouverte'+(nbSuites>1?'s':''))),
+      CE('input',{type:'search','aria-label':'Rechercher un collègue',placeholder:'Rechercher (nom, prénom, service…)',style:{...champ,marginBottom:10},value:q,onChange:e=>setQ(e.target.value)}),
+      liste.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucun collègue ne correspond à « '+q+' ».'),
+      liste.map(f=>CE('div',{key:f.id,'data-fiche':f.id,style:{border:'1px solid #e2e8f0',borderRadius:10,marginBottom:8,background:'#fff'}},
+        CE('div',{role:'button',tabIndex:0,'aria-expanded':ouverte===f.id,onClick:()=>ouvrir(f),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();ouvrir(f);}},style:{padding:'9px 12px',cursor:'pointer',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+          CE('span',{style:{fontSize:12,color:'#718096',width:12}},ouverte===f.id?'▾':'▸'),
+          CE('strong',{style:{fontSize:14}},(f.prenom?f.prenom+' ':'')+f.nom),
+          CE('span',{style:{fontSize:12,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')),
+          CE('span',{style:{marginLeft:'auto',fontSize:11,fontWeight:700,color:'#1e40af',background:'#dbeafe',borderRadius:6,padding:'1px 6px'}},f.nbAteliers+' atelier'+(f.nbAteliers>1?'s':'')),
+          f.suites.length>0&&CE('span',{style:{fontSize:11,fontWeight:700,color:'#92400e',background:'#fef3c7',borderRadius:6,padding:'1px 6px'}},f.suites.length+' suite'+(f.suites.length>1?'s':'')+' ouverte'+(f.suites.length>1?'s':''))),
+        ouverte===f.id&&ident&&CE('div',{style:{padding:'4px 12px 12px'}},
+          CE('div',{style:{display:'grid',gridTemplateColumns:'1fr',gap:2}},
+            [['nom','Nom'],['prenom','Prénom'],['fonction','Fonction'],['service','Service'],['site','Site']].map(([k,l])=>CE('label',{key:k,style:lib},l,CE('input',{style:{...champ,marginTop:2},value:ident[k],'aria-label':l+' de la fiche',onChange:e=>setIdent(v=>({...v,[k]:e.target.value}))})))),
+          raison&&CE('p',{role:'alert',style:{color:'#c53030',fontSize:12,margin:'6px 0 0'}},raison),
+          CE('div',{style:{display:'flex',gap:8,marginTop:8}},
+            CE('button',{type:'button',style:bouton,onClick:()=>enregistrerFiche(f.id)},'Enregistrer la fiche'),
+            CE('button',{type:'button',style:{...bouton,background:'#fee2e2',color:'#991b1b'},onClick:()=>supprimerFiche(f)},'🗑️ Supprimer la fiche')),
+          CE('h4',{style:{margin:'14px 0 6px',fontSize:13}},'Ateliers rattachés ('+f.nbAteliers+')'),
+          f.nbAteliers===0&&CE('p',{style:{fontSize:12,color:'#718096',margin:0}},'Aucun atelier : la fiche reste utilisable pour un prochain atelier.'),
+          data.rattachements.filter(r=>r.ficheId===f.id).sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>{const a=atelier(r.atelierId);return CE('div',{key:r.id,'data-rattachement':r.id,style:{borderTop:'1px solid #edf2f7',padding:'7px 0'}},
+            CE('div',{style:{display:'flex',gap:8,alignItems:'center'}},
+              CE('div',{role:'button',tabIndex:0,'aria-expanded':edit===r.id,'aria-label':'Modifier le rattachement du '+(r.date||''),onClick:()=>setEdit(edit===r.id?null:r.id),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setEdit(edit===r.id?null:r.id);}},style:{flex:1,display:'flex',gap:6,alignItems:'center',cursor:'pointer',userSelect:'none'}},
+                CE('span',{style:{fontSize:12,color:'#718096',width:12}},edit===r.id?'▾':'▸'),
+                CE('strong',{style:{fontSize:13}},a?(fmtDate(a.date)+' — '+(a.thematique||'atelier')):'Atelier supprimé ou hors des années chargées ('+(r.date||'?')+')')),
+              CE('button',{type:'button','aria-label':'Retirer le rattachement du '+(r.date||''),onClick:()=>{if(window.confirm('Retirer ce rattachement ?'))ecrire(suiviRetirerRattachement(data,r.id));},style:{background:'none',border:'1px solid #cbd5e0',borderRadius:6,cursor:'pointer',fontSize:12,padding:'2px 8px'}},'✕ Retirer')),
+            CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+((r.outils||[]).length?r.outils.join(', '):'—')+' · '+r.nature+' · '+(r.minutes||0)+' min individuelles · résolu : '+r.resolu),
+            r.suite&&CE('div',{style:{fontSize:12,color:suiviSuiteOuverte(r)?'#92400e':'#4a5568'}},(suiviSuiteOuverte(r)?'Suite ouverte : ':'Suite terminée : ')+r.suite),
+            edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))));
+}
+// Onglet « 👥 Collègues » du Dashboard (prototype) : statistiques des fiches, règles de calcul validées le 04/12/2026.
+function VueStatsCollegues({entries}){
+  const[data]=React.useState(suiviLire);
+  const[choix,setChoix]=React.useState('tout');
+  const mois=suiviStats(data,{},entries).parMois.map(g=>g.cle).filter(m=>/^\d{4}-\d{2}$/.test(m)).sort().reverse();   // mois réels des ateliers
+  const annees=[...new Set(mois.map(m=>m.slice(0,4)))];
+  const st=suiviStats(data,suiviPeriode(choix),entries);
+  const duree=m=>m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');
+  const tuile=(valeur,lib,detail)=>CE('div',{style:{flex:'1 1 130px',minWidth:130,background:'#f8fafc',border:'1px solid #e2e8f0',borderRadius:10,padding:'10px 12px',textAlign:'center'}},
+    CE('div',{style:{fontSize:26,fontWeight:800,color:'#1e3a8a',lineHeight:1.1}},valeur),
+    CE('div',{style:{fontSize:12,fontWeight:700,color:'#4a5568',marginTop:2}},lib),
+    detail&&CE('div',{style:{fontSize:11,color:'#718096',marginTop:2}},detail));
+  const tableau=(titre,lignes,colCollegues)=>CE('div',{style:{flex:'1 1 280px',minWidth:260}},
+    CE('h4',{style:{margin:'12px 0 4px',fontSize:13,color:'#1e3a8a'}},titre),
+    lignes.length===0?CE('p',{style:{fontSize:12,color:'#718096',margin:0}},'—'):CE('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:12}},
+      CE('thead',null,CE('tr',null,CE('th',{style:{textAlign:'left',padding:'4px 6px',color:'#718096'}},''),CE('th',{style:{textAlign:'right',padding:'4px 6px',color:'#718096'}},'Passages'),colCollegues&&CE('th',{style:{textAlign:'right',padding:'4px 6px',color:'#718096'}},'Collègues'))),
+      CE('tbody',null,lignes.map(g=>CE('tr',{key:g.cle,style:{borderTop:'1px solid #edf2f7'}},CE('td',{style:{padding:'4px 6px',fontWeight:600}},g.cle),CE('td',{style:{padding:'4px 6px',textAlign:'right'}},g.passages),colCollegues&&CE('td',{style:{padding:'4px 6px',textAlign:'right'}},g.collegues))))));
+  const r=st.resolution;
+  return CE('div',null,
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : calculé à partir des fiches de ce navigateur (aucun envoi au serveur).'),
+    data.fiches.length===0?CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'):CE('div',null,
+      CE('label',{style:{fontSize:13,fontWeight:700,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 10px'}},'Période',
+        CE('select',{'aria-label':'Période des statistiques collègues',style:{padding:'6px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13},value:choix,onChange:e=>setChoix(e.target.value)},
+          CE('option',{value:'tout'},'Toute la période'),
+          annees.map(a=>CE('option',{key:a,value:a},'Année '+a)),
+          mois.map(m=>CE('option',{key:m,value:m},m)))),
+      CE('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},
+        tuile(st.collegues,'Collègues suivis','fiches avec un passage sur la période'),
+        tuile(st.passages,'Passages','un collègue venu 3 fois = 3'),
+        tuile(st.ateliers,'Ateliers concernés'),
+        tuile(st.suitesOuvertes,'Suites ouvertes'),
+        tuile(r.taux===null?'—':r.taux+' %','Taux de résolution',r.base?('Oui sur '+r.base+' (hors « sans objet » : '+r.sansObjet+')'):('aucun passage évaluable · sans objet : '+r.sansObjet)),
+        tuile(duree(st.minutes),'Temps individuel','hors durée des ateliers')),
+      CE('div',{style:{display:'flex',flexWrap:'wrap',gap:16}},
+        tableau('Par service',st.parService,true),tableau('Par outil abordé',st.parOutil,false),tableau('Par nature',st.parNature,false),tableau('Par mois',st.parMois,true)),
+      CE('details',{style:{marginTop:14,fontSize:12,color:'#4a5568'}},CE('summary',{style:{cursor:'pointer',fontWeight:700}},'Comment c\'est calculé'),
+        CE('ul',{style:{margin:'6px 0 0',paddingLeft:18}},
+          CE('li',null,'Collègues suivis : nombre de fiches. Un collègue venu 3 fois compte pour 1 collègue et 3 passages.'),
+          CE('li',null,'Taux de résolution : « Oui » divisé par (Oui + Partiellement + Non). « Sans objet » est exclu et compté à part.'),
+          CE('li',null,'Temps individuel : seulement le temps hors séance saisi dans les fiches ; la durée de l\'atelier n\'est jamais recopiée.'),
+          CE('li',null,'Par outil : un passage compte pour chacun de ses outils (la somme dépasse donc le nombre de passages).'),
+          CE('li',null,'Période : la date de l\'atelier auquel le passage est rattaché.')))));
+}
 function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,onDuplicate,canDelete,onAskDelete,ongletInitial='detail'}){
   const[panelStatut,setPanelStatut]=React.useState('');
   const[panelInscrits,setPanelInscrits]=React.useState('');
@@ -2819,7 +3038,7 @@ function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,o
           CE('button',{onClick:closePanel,style:{background:'none',border:'none',fontSize:18,cursor:'pointer',color:'#718096'}},'✕')
         ),
         CE('div',{className:'sp-onglets',role:'tablist'},
-          [['detail','📋 Détail'],['reporting','📊 Reporting']].map(([cle,lib])=>CE('button',{key:cle,type:'button',role:'tab','aria-selected':ongletVolet===cle,className:'sp-onglet'+(ongletVolet===cle?' actif':''),onClick:()=>setOngletVolet(cle)},lib))),
+          [['detail','📋 Détail'],['reporting','📊 Reporting'],['collegues','👥 Collègues']].map(([cle,lib])=>CE('button',{key:cle,type:'button',role:'tab','aria-selected':ongletVolet===cle,className:'sp-onglet'+(ongletVolet===cle?' actif':''),onClick:()=>setOngletVolet(cle)},lib))),
         CE('div',{className:'side-panel-body'},
           ongletVolet==='detail'&&CE(React.Fragment,null,
           // v9.0 : Flux de clôture rapide — toujours visible
@@ -2910,6 +3129,7 @@ function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,o
             CE('textarea',{value:panelNote,onChange:e=>setPanelNote(e.target.value),rows:3,placeholder:'Ajouter une note…',style:{width:'100%',padding:'8px 10px',border:'1.5px solid #e2e8f0',borderRadius:6,fontSize:13,resize:'vertical'}})),
           ),
           // Onglet Reporting (20/11/2026) : liens Partage47, fiche bilan, QR code des avis.
+          ongletVolet==='collegues'&&CE(SuiviCollegues,{atelier:panel}),
           ongletVolet==='reporting'&&CE(React.Fragment,null,
           // Avis des stagiaires (AG-021, 04/10/2026) : QR code de l'atelier, en tête de l'onglet et quel que soit
           // le statut : il sert pendant l'atelier, le statut est souvent changé le lendemain ou plus tard (20/11/2026).
@@ -2947,7 +3167,7 @@ function PanneauAtelier({panel,onClose,entries,onEntryUpdated,onRefresh,onEdit,o
           CE('div',{id:'fiche-bilan-volet'},CE(FicheBilan,{valeur:panelBilan,onChange:setPanelBilan})),
           )
         ),
-        CE('div',{className:'side-panel-footer',style:{flexDirection:'column',gap:8}},
+        ongletVolet!=='collegues'&&CE('div',{className:'side-panel-footer',style:{flexDirection:'column',gap:8}},
           CE('button',{className:'btn btn-primary',style:{width:'100%',padding:'12px',fontSize:15,fontWeight:700,background:'#16a34a',borderColor:'#16a34a'},onClick:savePanel,disabled:saving},saving?'…':'💾 Enregistrer'),
           CE('div',{style:{display:'flex',gap:6}},
             canDelete&&onAskDelete&&CE('button',{className:'btn btn-danger btn-sm',onClick:()=>{onAskDelete(panel);closePanel();}},'Supprimer'),
@@ -6975,7 +7195,8 @@ function VueDashboardTabs({entries, conseillers, sansBilans, anneesChargees}){
     {id:'graphiques', ico:'📊', label:'Analyse'},
     {id:'bilans',     ico:'📈', label:'Bilans'},   // mensuel et trimestriel réunis (AG-037)
     {id:'avis',       ico:'💬', label:'Avis par atelier'},
-  ].filter(t=>!sansBilans||t.id==='dashboard'||t.id==='graphiques');
+    {id:'collegues',  ico:'👥', label:'Collègues'},   // prototype du bac à sable : suivi des collègues
+  ].filter(t=>!sansBilans||t.id==='dashboard'||t.id==='graphiques'||t.id==='collegues');
   // Plein écran (demande du 25/10/2026) : pour projeter le Dashboard sur une
   // télé ou un écran de réunion, sans barre d'adresse ni menus. Bouton absent
   // là où le navigateur ne le permet pas (iPhone). Échap pour sortir.
@@ -7030,7 +7251,8 @@ function VueDashboardTabs({entries, conseillers, sansBilans, anneesChargees}){
       tab==='dashboard'  && CE(VueDashboard,{entries}),
       tab==='graphiques' && CE(VueGraphiques,{entries,anneesChargees}),
       tab==='bilans'     && CE(VueBilans,{entries,anneesChargees}),
-      tab==='avis'       && CE(VueAvisAteliers,{entries}))
+      tab==='avis'       && CE(VueAvisAteliers,{entries}),
+      tab==='collegues'  && CE(VueStatsCollegues,{entries}))
    )
   );
 }

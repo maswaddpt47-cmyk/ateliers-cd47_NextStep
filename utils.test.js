@@ -1266,3 +1266,174 @@ describe('alignerInscrits — inscrits portés au nombre de présents', () => {
     assert.equal(alignerInscrits(null), false);
   });
 });
+
+describe('suivi des collègues — coller la liste des présents (prototype)', () => {
+  const { analyserListeCollegues, rapprocherCollegues, outilsPourTheme, cleCollegue } = require('./utils.js');
+  it('liste Excel (tabulations) : colonnes nom, prénom, fonction, service, site ; en-tête ignorée', () => {
+    const r = analyserListeCollegues('Nom\tPrénom\tFonction\tService\tSite\nDU TEST\tAlice\tAgent\tRH\tAgen\nEXEMPLE\tBob\t\tSocial\t');
+    assert.equal(r.length, 2);
+    assert.deepEqual(r[0], { nom: 'DU TEST', prenom: 'Alice', fonction: 'Agent', service: 'RH', site: 'Agen' });
+    assert.equal(r[1].service, 'Social');
+  });
+  it('un nom par ligne : « Prénom NOM », « NOM Prénom », puces et numéros retirés', () => {
+    const r = analyserListeCollegues('1. Alice DU TEST\n- EXEMPLE Bob\nClaire Fictive\n\n');
+    assert.deepEqual(r.map(x => [x.nom, x.prenom]), [['DU TEST', 'Alice'], ['EXEMPLE', 'Bob'], ['Fictive', 'Claire']]);
+  });
+  it('point-virgule sans prénom : le nom complet de la première colonne est séparé', () => {
+    const r = analyserListeCollegues('DU TEST Alice;;Agent;RH');
+    assert.deepEqual([r[0].nom, r[0].prenom, r[0].fonction, r[0].service], ['DU TEST', 'Alice', 'Agent', 'RH']);
+  });
+  it('texte vide : aucune ligne', () => { assert.deepEqual(analyserListeCollegues(''), []); assert.deepEqual(analyserListeCollegues(null), []); });
+  it('rapprochement : fiche retrouvée sans tenir compte des accents ni de la casse ; nouveau ; doublon ; incomplet ; même nom', () => {
+    const fiches = [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob' }];
+    const lignes = analyserListeCollegues('Zoe FICTIVE\nBob EXEMPLE\nbob exemple\nAlice DU TEST\nClaire EXEMPLE\n;;Agent');
+    const r = rapprocherCollegues(lignes, fiches);
+    assert.deepEqual(r.map(x => x.statut), ['existant', 'existant', 'doublon', 'nouveau', 'nouveau', 'incomplet']);
+    assert.equal(r[0].ficheId, 'f1');
+    assert.equal(r[4].memeNom, true);   // Claire EXEMPLE : une fiche « Exemple » existe déjà (Bob)
+    assert.equal(r[3].memeNom, false);
+  });
+  it('clé de fiche : accents et casse sans effet', () => { assert.equal(cleCollegue({ nom: 'Éxemple', prenom: 'ZOÉ' }), cleCollegue({ nom: 'exemple', prenom: 'zoe' })); });
+  it('outils précochés d\'après le thème de l\'atelier', () => {
+    assert.deepEqual(outilsPourTheme('Prise en main de Teams et des mails'), ['Mail pro', 'Teams / visio']);
+    assert.deepEqual(outilsPourTheme('Démarches en ligne'), []);
+  });
+});
+
+describe('suivi des collègues — consulter, modifier, supprimer (prototype)', () => {
+  const U = require('./utils.js');
+  const base = () => ({
+    fiches: [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob', fonction: '', service: 'RH', site: '' }],
+    rattachements: [
+      { id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-10', outils: ['Mail pro', 'Teams / visio'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' },
+      { id: 'r2', ficheId: 'f1', atelierId: 'a2', date: '2026-11-20', outils: [], nature: 'Prise en main', minutes: 10, resolu: 'Oui', suite: 'fait' },
+      { id: 'r3', ficheId: 'f2', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] });
+  it('suite ouverte : écrite et non résolue seulement', () => {
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Non' }), true);
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Oui' }), false);
+    assert.equal(U.suiviSuiteOuverte({ suite: '  ', resolu: 'Non' }), false);
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Sans objet' }), true);
+    // état propre à la suite, indépendant de « Résolu ? »
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Non', suiteClose: true }), false);
+    assert.equal(U.suiviSuiteOuverte({ suite: 'x', resolu: 'Oui', suiteClose: false }), true);
+    assert.equal(U.suiviSuiteOuverte({ suite: '', resolu: 'Non', suiteClose: false }), false);
+  });
+  it("résumé : une ligne par fiche, triées par nom, avec le nombre d'ateliers et les suites ouvertes", () => {
+    const r = U.suiviResume(base());
+    assert.deepEqual(r.map(f => [f.nom, f.nbAteliers, f.suites.length]), [['Exemple', 1, 0], ['Fictive', 2, 1]]);
+  });
+  it('recherche : nom, prénom, service, sans tenir compte des accents ni de la casse ; vide = tout', () => {
+    const r = U.suiviResume(base());
+    assert.deepEqual(U.suiviChercher(r, 'zoe').map(f => f.id), ['f1']);
+    assert.deepEqual(U.suiviChercher(r, 'rh').map(f => f.id), ['f2']);
+    assert.equal(U.suiviChercher(r, '').length, 2); assert.equal(U.suiviChercher(r, 'inconnu').length, 0);
+  });
+  it("supprimer une fiche retire aussi ses rattachements, sans toucher aux autres ni à l'original", () => {
+    const d = base(), n = U.suiviSupprimerFiche(d, 'f1');
+    assert.deepEqual(n.fiches.map(f => f.id), ['f2']); assert.deepEqual(n.rattachements.map(r => r.id), ['r3']);
+    assert.equal(d.fiches.length, 2);
+  });
+  it('modifier une fiche ou un rattachement : un seul élément change, l\'original reste intact', () => {
+    const d = base();
+    const f = U.suiviMajFiche(d, 'f2', { service: 'Social' });
+    assert.equal(f.fiches[1].service, 'Social'); assert.equal(f.fiches[0].nom, 'Fictive'); assert.equal(d.fiches[1].service, 'RH');
+    const m = U.suiviMajRattachement(d, 'r1', { resolu: 'Oui', outils: ['Intranet'] });
+    assert.deepEqual([m.rattachements[0].resolu, m.rattachements[0].outils, m.rattachements[1].resolu, m.rattachements[2].resolu], ['Oui', ['Intranet'], 'Oui', 'Sans objet']);
+    assert.equal(d.rattachements[0].resolu, 'Non');
+    assert.equal(U.suiviRetirerRattachement(d, 'r2').rattachements.length, 2);
+  });
+  it("identité d'une fiche : refus d'un doublon ou d'un nom vide, avec la raison", () => {
+    const d = base();
+    assert.match(U.suiviRaisonRefusFiche(d, 'f2', { nom: 'fictive', prenom: 'ZOE' }), /déjà ce nom/);
+    assert.match(U.suiviRaisonRefusFiche(d, 'f2', { nom: ' ' }), /obligatoire/);
+    assert.equal(U.suiviRaisonRefusFiche(d, 'f2', { fonction: 'Chef' }), '');
+    assert.equal(U.suiviRaisonRefusFiche(d, 'f1', { prenom: 'Zoé' }), '');
+  });
+  it('export CSV : en-tête, une ligne par rattachement, guillemets doublés, atelier retrouvé par son identifiant', () => {
+    const d = base(); d.rattachements[0].suite = 'dire "bonjour"';
+    const csv = U.suiviCsv(d, [{ _id: 'a1', date: '2026-11-11', thematique: 'Mails' }]).split('\r\n');
+    assert.equal(csv.length, 4);
+    assert.match(csv[0], /^"Nom";"Prénom"/);
+    assert.ok(csv.some(l => l.includes('"dire ""bonjour"""') && l.includes('"2026-11-11"') && l.includes('"Mails"')));
+  });
+});
+
+describe('import d\'un fichier de liste (prototype)', () => {
+  const { decoderFichierListe, analyserListeCollegues } = require('./utils.js');
+  it('UTF-8 avec BOM : accents conservés, BOM retiré', () => {
+    const t = decoderFichierListe(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('Nom;Prénom\nEMERY;Éléonore', 'utf8')]));
+    assert.equal(t.charCodeAt(0), 78); assert.match(t, /Éléonore/);
+  });
+  it('Windows-1252 (export Excel) : accents retrouvés', () => {
+    const t = decoderFichierListe(Buffer.from('Nom;Prénom\nEMERY;Éléonore', 'latin1'));
+    assert.match(t, /Éléonore/);
+    assert.equal(analyserListeCollegues(t)[0].prenom, 'Éléonore');
+  });
+});
+
+describe('statistiques du suivi des collègues — règles validées le 04/12/2026', () => {
+  const { suiviStats, suiviPeriode } = require('./utils.js');
+  const d = () => ({
+    fiches: [{ id: 'f1', service: 'Social' }, { id: 'f2', service: 'RH' }, { id: 'f3', service: 'Social' }],
+    rattachements: [
+      { id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-10', outils: ['Mail pro', 'Teams / visio'], nature: 'Prise en main', minutes: 10, resolu: 'Oui', suite: '' },
+      { id: 'r2', ficheId: 'f1', atelierId: 'a2', date: '2026-12-01', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'x' },
+      { id: 'r3', ficheId: 'f2', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' },
+      { id: 'r4', ficheId: 'f3', atelierId: 'a3', date: '2026-12-05', outils: ['Intranet'], nature: 'Accompagnement', minutes: 20, resolu: 'Partiellement', suite: 'y' }] });
+  it('toute la période : un collègue venu deux fois compte une fois, deux passages', () => {
+    const s = suiviStats(d());
+    assert.equal(s.collegues, 3); assert.equal(s.passages, 4); assert.equal(s.ateliers, 3); assert.equal(s.suitesOuvertes, 2);
+  });
+  it('taux de résolution : Oui / (Oui + Partiellement + Non), « Sans objet » exclu et compté à part', () => {
+    const r = suiviStats(d()).resolution;
+    assert.deepEqual([r.oui, r.partiellement, r.non, r.sansObjet, r.base, r.taux], [1, 1, 1, 1, 3, 33]);
+  });
+  it('fermer une suite ne change ni le taux ni les passages, seulement les suites ouvertes', () => {
+    const x = d(), y = d(); y.rattachements = y.rattachements.map(r => r.suite ? { ...r, suiteClose: true } : r);
+    const sx = suiviStats(x), sy = suiviStats(y);
+    assert.deepEqual(sy.resolution, sx.resolution); assert.equal(sy.passages, sx.passages);
+    assert.equal(sy.suitesOuvertes, 0); assert.ok(sx.suitesOuvertes > 0);
+  });
+  it('temps : seulement le temps individuel, somme des minutes', () => { assert.equal(suiviStats(d()).minutes, 30); });
+  it('par service : collègues distincts et passages ; service vide regroupé', () => {
+    const x = d(); x.fiches.push({ id: 'f4', service: ' ' }); x.rattachements.push({ id: 'r5', ficheId: 'f4', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' });
+    const s = suiviStats(x).parService;
+    assert.deepEqual(s.find(g => g.cle === 'Social'), { cle: 'Social', passages: 3, collegues: 2 });
+    assert.deepEqual(s.find(g => g.cle === 'RH'), { cle: 'RH', passages: 1, collegues: 1 });
+    assert.deepEqual(s.find(g => g.cle === 'Non renseigné'), { cle: 'Non renseigné', passages: 1, collegues: 1 });
+  });
+  it('par outil : un passage compte pour chacun de ses outils, sans outil regroupé', () => {
+    const o = Object.fromEntries(suiviStats(d()).parOutil.map(g => [g.cle, g.passages]));
+    assert.deepEqual(o, { 'Mail pro': 2, 'Teams / visio': 1, 'Intranet': 1, 'Aucun outil précisé': 1 });
+  });
+  it('par mois : ordre chronologique, collègues distincts par mois', () => {
+    const m = suiviStats(d()).parMois;
+    assert.deepEqual(m.map(g => [g.cle, g.passages, g.collegues]), [['2026-11', 2, 2], ['2026-12', 2, 2]]);
+  });
+  it('période : un mois ne garde que les passages de ce mois (bornes comprises)', () => {
+    const s = suiviStats(d(), suiviPeriode('2026-12'));
+    assert.deepEqual([s.passages, s.collegues, s.minutes, s.resolution.oui, s.resolution.base, s.resolution.taux], [2, 2, 20, 0, 2, 0]);
+    assert.deepEqual(suiviPeriode('2026-02'), { de: '2026-02-01', a: '2026-02-28' });
+    assert.deepEqual(suiviPeriode('2026'), { de: '2026-01-01', a: '2026-12-31' });
+    assert.deepEqual(suiviPeriode('tout'), {});
+  });
+  it('aucune donnée : des zéros, taux non calculable (null), jamais 0 inventé', () => {
+    const s = suiviStats({ fiches: [], rattachements: [] });
+    assert.deepEqual([s.collegues, s.passages, s.minutes, s.resolution.taux], [0, 0, 0, null]);
+  });
+});
+
+describe('statistiques du suivi — date de l\'atelier à jour (AG-074, constat de Codex)', () => {
+  const { suiviStats, suiviPeriode } = require('./utils.js');
+  const d = () => ({ fiches: [{ id: 'f1', service: 'Social' }], rattachements: [{ id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-30', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] });
+  it('un atelier déplacé du 30/11 au 02/12 est compté en décembre, plus en novembre', () => {
+    const entries = [{ _id: 'a1', date: '2026-12-02' }];
+    assert.equal(suiviStats(d(), suiviPeriode('2026-12'), entries).passages, 1);
+    assert.equal(suiviStats(d(), suiviPeriode('2026-11'), entries).passages, 0);
+    assert.deepEqual(suiviStats(d(), {}, entries).parMois.map(g => g.cle), ['2026-12']);
+  });
+  it('atelier absent des années chargées : la date copiée dans le passage sert encore', () => {
+    assert.equal(suiviStats(d(), suiviPeriode('2026-11'), []).passages, 1);
+    assert.equal(suiviStats(d(), suiviPeriode('2026-11')).passages, 1);
+  });
+});

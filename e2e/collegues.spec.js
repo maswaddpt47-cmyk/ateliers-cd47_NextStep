@@ -1,0 +1,320 @@
+// Suivi des collègues (prototype du bac à sable, 04/12/2026) : coller la liste des présents, rapprocher des fiches connues,
+// rattacher le groupe. Noms fictifs ; les fiches restent dans le navigateur (aucune écriture au serveur). Serveur simulé.
+const { test, expect } = require('@playwright/test');
+
+const ENTREE = { _id: 'e1', _n: 1, statut: 'Planifié', date: '2026-12-01', horaire: '09:00', ampm: 'AM', orienteur: 'CCAS', commune: 'AGEN (47000)', lieu: 'Mairie', thematique: 'Démarches en ligne', inscrits: 8, presents: 0, public: 'Séniors', conseiller: 'Alice Martin', co_animateur: '', structure_partenaire: '', residence: '', remarques: '', materiel: [], nb_ordinateurs: '', ouvert_a_tous: 'Non' };
+const STRUCTURES = ['France Services Santé', 'Mission locale'];
+
+async function serveur(page, { role = 'user', entree = ENTREE } = {}) {
+  const etat = { ecritures: [], listes: [] };
+  await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
+    const q = new URLSearchParams(route.request().postData() || ''); const url = route.request().url();
+    const action = q.get('action') || new URL(url).searchParams.get('action');
+    let r = { ok: true };
+    if (action === 'checkPassword') r = { ok: true, role, token: 'c'.repeat(64) };
+    else if (action === 'getComptes') r = { ok: true, comptes: [{ conseiller: 'Alice Martin', role: 'admin', actif: 'OUI' }, { conseiller: 'Bruno Durand', role: 'user', actif: 'OUI' }], maintenance: false, maintenance_msg: '' };
+    else if (action === 'getAll') r = { ok: true, years: [2026], entries: [entree], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand', 'Claire Petit'], publics: ['Séniors'], materiels: [], structures: STRUCTURES }, visibility: { saisie: true, historique: true, dashboard: true, carte: true, bingo: true, calendrier: true, agenda: true, roadmap: true, gestion_ordi: true }, conseiller_colors: {}, conseillers_inactifs: [], stockOrdinateurs: 10, materielsCaches: [], tickets: { nouveaux: 0, derniere_reponse: '' } };
+    else if (action === 'saveEntry') { const e = JSON.parse(q.get('entry') || '{}'); etat.ecritures.push(e); r = { ok: true, _id: e._id }; }
+    else if (action === 'saveLists') { etat.listes.push(JSON.parse(q.get('lists') || '{}')); }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
+  });
+  return etat;
+}
+
+async function connecter(page, baseURL, pageHtml = 'index.html') {
+  await page.goto(baseURL + '/' + pageHtml, { waitUntil: 'networkidle', timeout: 20000 });
+  const pwd = page.locator('input[type="password"]').first();
+  if (await pwd.isVisible({ timeout: 4000 }).catch(() => false)) {
+    await page.locator('select').first().selectOption({ label: 'Alice Martin' }).catch(() => {});   // l'animatrice de l'atelier témoin
+    await pwd.fill('test');
+    await page.getByRole('button', { name: /Connexion/ }).click();
+    await page.waitForTimeout(1200);
+  }
+  const acces = page.getByText('Accéder à mes ateliers');
+  if (await acces.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await page.locator('select.accueil-select').selectOption({ index: 1 });
+    await acces.click();
+    await page.waitForTimeout(600);
+  }
+}
+
+
+const CLE = 'suivi_collegues_proto_v1';
+const DEJA = { fiches: [{ id: 'sf_zoe', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen', cree: '2026-11-10' }],
+  rattachements: [{ id: 'sr_1', ficheId: 'sf_zoe', atelierId: 'e0', date: '2026-11-10', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' }] };
+
+async function ouvrirOnglet(page, baseURL, initial) {
+  if (initial) await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
+  await connecter(page, baseURL);
+  await page.getByText('Démarches en ligne').first().click();
+  const volet = page.locator('.side-panel.open');
+  await volet.getByRole('tab', { name: /Collègues/ }).click();
+  return volet;
+}
+
+test('Volet — Collègues : liste collée, analysée, rattachée en un geste ; rien n\'est écrit au serveur', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const etat = await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL);
+  await expect(volet.getByText('Aucun pour l\'instant.')).toBeVisible();
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('Nom\tPrénom\tFonction\tService\nDU TEST\tAlice\tAgent\tRH\nEXEMPLE\tBob\t\tSocial\nbob exemple');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.getByText('Temps individuel hors séance (min)')).toHaveCount(0);   // renseigné ensuite, par passage
+  await expect(volet.getByText('Résolu ?')).toHaveCount(0);
+  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
+  await expect(volet.locator('[data-ligne="doublon"]')).toHaveCount(1);
+  await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
+  await expect(volet.locator('[data-rattache]')).toHaveCount(2);
+  await expect(volet.getByText('Collègues rattachés à cet atelier (2)')).toBeVisible();
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+  expect(stock.fiches.length).toBe(2); expect(stock.rattachements.length).toBe(2);
+  expect(stock.rattachements[0].resolu).toBe('Sans objet'); expect(stock.rattachements[0].minutes).toBe(0);
+  expect(etat.ecritures).toEqual([]);   // prototype : aucun envoi au serveur
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : un collègue déjà suivi est retrouvé avec sa suite ouverte, sans doublon de fiche', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, DEJA);
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('Zoe FICTIVE\nClaire FICTIVE');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="existant"]')).toContainText('Déjà suivi (1 autre atelier)');
+  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('même nom qu\'une autre fiche');
+  await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
+  await expect(volet.getByText('Suite déjà ouverte : rappeler jeudi')).toBeVisible();
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+  expect(stock.fiches.length).toBe(2);   // Zoé réutilisée, seule Claire est créée
+  expect(stock.rattachements.length).toBe(3);
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : outils précochés d\'après le thème, un seul choix pour le groupe, suite saisie par collègue', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page, { entree: { ...ENTREE, thematique: 'Teams et messagerie' } });
+  await page.addInitScript(() => { try { localStorage.removeItem('suivi_collegues_proto_v1'); } catch (_) {} });
+  await connecter(page, baseURL);
+  await page.getByText('Teams et messagerie').first().click();
+  const volet = page.locator('.side-panel.open');
+  await volet.getByRole('tab', { name: /Collègues/ }).click();
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('Alice DU TEST');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.getByLabel('Teams / visio')).toBeChecked();
+  await expect(volet.getByLabel('Mail pro')).toBeChecked();
+  await expect(volet.getByLabel('Intranet')).not.toBeChecked();
+  await volet.getByLabel('Intranet').check();
+  await volet.getByRole('button', { name: /Rattacher 1 collègue/ }).click();
+  await expect(volet.getByText(/Outils : Mail pro, Teams \/ visio, Intranet|Outils : Teams \/ visio, Mail pro, Intranet|Outils : .*Intranet/)).toBeVisible();
+  await volet.getByLabel('Suite à donner pour DU TEST').fill('revoir la messagerie');
+  await volet.getByLabel('Suite à donner pour DU TEST').blur();
+  const stock = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1')));
+  expect(stock.rattachements[0].suite).toBe('revoir la messagerie');
+  expect(errs).toEqual([]);
+});
+
+// ── Consulter, modifier, supprimer : page « Collègues » et éditeur du volet ──
+const DONNEES = {
+  fiches: [
+    { id: 'sf_zoe', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen', cree: '2026-11-10' },
+    { id: 'sf_bob', nom: 'Exemple', prenom: 'Bob', fonction: '', service: 'RH', site: '', cree: '2026-11-12' }],
+  rattachements: [
+    { id: 'sr_1', ficheId: 'sf_zoe', atelierId: 'e1', date: '2026-12-01', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' },
+    { id: 'sr_2', ficheId: 'sf_zoe', atelierId: 'e0', date: '2026-11-10', outils: [], nature: 'Prise en main', minutes: 5, resolu: 'Oui', suite: '' },
+    { id: 'sr_3', ficheId: 'sf_bob', atelierId: 'e0', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] };
+async function ouvrirPage(page, baseURL, initial = DONNEES) {
+  await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
+  await connecter(page, baseURL);
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+}
+const lire = page => page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+
+test('Page Collègues : vue d\'ensemble, recherche, suites ouvertes comptées', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  await expect(page.getByText('2', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  await expect(page.locator('[data-fiche="sf_zoe"]')).toContainText('2 ateliers');
+  await expect(page.locator('[data-fiche="sf_zoe"]')).toContainText('1 suite ouverte');
+  await expect(page.locator('[data-fiche="sf_bob"]')).toContainText('1 atelier');
+  await page.getByLabel('Rechercher un collègue').fill('rh');
+  await expect(page.locator('[data-fiche]')).toHaveCount(1);
+  await page.getByLabel('Rechercher un collègue').fill('zzz');
+  await expect(page.getByText('Aucun collègue ne correspond')).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('Page Collègues : modifier l\'identité, refus d\'un doublon avec sa raison, modifier un rattachement', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  const fiche = page.locator('[data-fiche="sf_bob"]');
+  await fiche.getByRole('button').first().click();
+  await fiche.getByLabel('Service de la fiche').fill('Direction');
+  await fiche.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  expect((await lire(page)).fiches.find(f => f.id === 'sf_bob').service).toBe('Direction');
+  await fiche.getByLabel('Nom de la fiche', { exact: true }).fill('Fictive');
+  await fiche.getByLabel('Prénom de la fiche').fill('Zoé');
+  await fiche.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  await expect(fiche.getByRole('alert')).toContainText('déjà ce nom');
+  expect((await lire(page)).fiches.find(f => f.id === 'sf_bob').nom).toBe('Exemple');   // refus : rien n'a changé
+  // rattachement de Zoé : suite ouverte, passe à résolu
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  await expect(zoe.getByText('Suite ouverte : rappeler jeudi')).toBeVisible();
+  await expect(zoe.getByText('✏️')).toHaveCount(0);
+  await zoe.getByRole('button', { name: /Modifier le rattachement du 2026-12-01/ }).click();
+  const ed = zoe.locator('[data-editeur="sr_1"]');
+  await ed.getByLabel('Résolu ?').selectOption('Oui');
+  await ed.getByLabel('Teams / visio').check();
+  await ed.getByRole('button', { name: 'Enregistrer' }).click();
+  const r1 = (await lire(page)).rattachements.find(r => r.id === 'sr_1');
+  expect(r1.resolu).toBe('Oui'); expect(r1.outils).toEqual(['Mail pro', 'Teams / visio']); expect(r1.suite).toBe('rappeler jeudi');
+  await expect(zoe.getByText('Suite ouverte : rappeler jeudi')).toBeVisible();   // « Résolu : Oui » ne ferme plus la suite
+  await zoe.getByRole('button', { name: /Modifier le rattachement du 2026-12-01/ }).click();
+  await zoe.locator('[data-editeur="sr_1"]').getByLabel(/Suite terminée/).check();
+  await zoe.locator('[data-editeur="sr_1"]').getByRole('button', { name: 'Enregistrer' }).click();
+  expect((await lire(page)).rattachements.find(r => r.id === 'sr_1').suiteClose).toBe(true);
+  await expect(zoe.getByText('Suite terminée : rappeler jeudi')).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('Page Collègues : retirer un rattachement et supprimer une fiche demandent confirmation', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const messages = []; page.on('dialog', d => { messages.push(d.message()); d.accept(); });
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  await zoe.getByRole('button', { name: /Retirer le rattachement du 2026-11-10/ }).click();
+  expect((await lire(page)).rattachements.map(r => r.id).sort()).toEqual(['sr_1', 'sr_3']);
+  await zoe.getByRole('button', { name: /Supprimer la fiche/ }).click();
+  expect(messages.some(m => /Supprimer la fiche de Zoé Fictive/.test(m) && /définitive/.test(m))).toBe(true);
+  const stock = await lire(page);
+  expect(stock.fiches.map(f => f.id)).toEqual(['sf_bob']);
+  expect(stock.rattachements.map(r => r.id)).toEqual(['sr_3']);   // les rattachements de la fiche supprimée partent avec elle
+  await expect(page.locator('[data-fiche]')).toHaveCount(1);
+  expect(errs).toEqual([]);
+});
+
+test('Page Collègues : export CSV téléchargé, avec les ateliers retrouvés', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Exporter \(CSV\)/ }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^suivi-collegues-\d{4}-\d{2}-\d{2}\.csv$/);
+  const fs = require('fs'); const txt = fs.readFileSync(await dl.path(), 'utf8');
+  expect(txt).toContain('"Nom";"Prénom"'); expect(txt).toContain('"Démarches en ligne"');   // l'atelier e1 est retrouvé par son identifiant
+  expect(txt.split('\r\n').length).toBe(4);
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : modifier un rattaché depuis l\'atelier (outils, résolu, suite)', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, DONNEES);
+  await expect(volet.locator('[data-rattache="sf_zoe"]')).toContainText('Outils : Mail pro');
+  await expect(volet.getByText('✏️')).toHaveCount(0);   // plus de crayon : on touche l'en-tête du nom
+  await volet.getByRole('button', { name: 'Modifier Fictive' }).click();
+  const ed = volet.locator('[data-editeur="sr_1"]');
+  await ed.getByLabel('Résolu ?').selectOption('Partiellement');
+  await ed.getByLabel('Intranet').check();
+  await ed.getByRole('button', { name: 'Enregistrer' }).click();
+  const r1 = (await lire(page)).rattachements.find(r => r.id === 'sr_1');
+  expect(r1.resolu).toBe('Partiellement'); expect(r1.outils).toContain('Intranet');
+  await expect(volet.getByText(/résolu : Partiellement/)).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : un fichier CSV importé (UTF-8, puis Excel) est analysé comme une liste collée', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL);
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  const csv = 'Nom;Prénom;Fonction;Service;Site\nDU TEST;Alice;Assistante;RH;Agen\nEMERY;Éléonore;Gestionnaire;Finances;Nérac\n;Julie;Agent;Routes;Agen\n';
+  await volet.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(csv, 'utf8')]) });
+  await expect(volet.getByLabel('Liste des présents')).toHaveValue(/Éléonore/);
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
+  await expect(volet.locator('[data-ligne="incomplet"]')).toHaveCount(1);
+  await expect(volet.locator('[data-ligne="nouveau"]').nth(1)).toContainText('Éléonore');
+  // export Excel français (Windows-1252) : les accents doivent survivre
+  await volet.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'excel.csv', mimeType: 'text/csv', buffer: Buffer.from('Nom;Prénom\nEMERY;Éléonore\n', 'latin1') });
+  await expect(volet.getByLabel('Liste des présents')).toHaveValue(/Éléonore/);
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('Éléonore');
+  expect(errs).toEqual([]);
+});
+
+// ── Statistiques : onglet « Collègues » du Dashboard ──
+const STATS = {
+  fiches: [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé', service: 'Social' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob', service: 'RH' }, { id: 'f3', nom: 'Modele', prenom: 'Emma', service: 'Social' }],
+  rattachements: [
+    { id: 'r1', ficheId: 'f1', atelierId: 'a1', date: '2026-11-10', outils: ['Mail pro', 'Teams / visio'], nature: 'Prise en main', minutes: 10, resolu: 'Oui', suite: '' },
+    { id: 'r2', ficheId: 'f1', atelierId: 'a2', date: '2026-12-01', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'x' },
+    { id: 'r3', ficheId: 'f2', atelierId: 'a1', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' },
+    { id: 'r4', ficheId: 'f3', atelierId: 'a3', date: '2026-12-05', outils: ['Intranet'], nature: 'Accompagnement', minutes: 20, resolu: 'Partiellement', suite: 'y' }] };
+async function ouvrirStats(page, baseURL, initial = STATS) {
+  await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
+  await connecter(page, baseURL);
+  await page.getByRole('button', { name: /Dashboard/ }).first().click();
+  await page.getByRole('button', { name: /^👥 Collègues$/ }).click();
+}
+
+test('Dashboard — onglet Collègues : les chiffres suivent les règles validées', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirStats(page, baseURL);
+  await expect(page.getByText('Collègues suivis', { exact: true })).toBeVisible();
+  const texte = await page.locator('body').innerText();
+  const ligne = lib => { const i = texte.indexOf(lib); return texte.slice(Math.max(0, i - 12), i).trim(); };
+  expect(ligne('Collègues suivis')).toMatch(/3$/);      // 3 fiches, bien que 4 passages
+  expect(ligne('Passages')).toMatch(/4$/);
+  expect(ligne('Suites ouvertes')).toMatch(/2$/);
+  expect(texte).toContain('33 %');                      // 1 Oui sur 3 (Oui + Partiellement + Non), « sans objet » exclu
+  expect(texte).toContain('hors « sans objet » : 1');
+  expect(texte).toContain('30 min');                    // temps individuel seulement : 10 + 0 + 0 + 20
+  await expect(page.locator('table').first()).toContainText('Social');
+  expect(errs).toEqual([]);
+});
+
+test('Dashboard — onglet Collègues : choisir un mois ne garde que ses passages', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirStats(page, baseURL);
+  await page.getByLabel('Période des statistiques collègues').selectOption('2026-12');
+  const texte = await page.locator('body').innerText();
+  const avant = lib => { const i = texte.indexOf(lib); return texte.slice(Math.max(0, i - 12), i).trim(); };
+  expect(avant('Passages')).toMatch(/2$/);              // r2 et r4 seulement
+  expect(texte).toContain('0 %');                       // 0 Oui sur 2 (Non, Partiellement)
+  expect(texte).toContain('20 min');
+  await page.getByLabel('Période des statistiques collègues').selectOption('2026-11');
+  expect(await page.locator('body').innerText()).toContain('100 %');   // 1 Oui sur 1 évaluable ; « Sans objet » exclu
+  expect(errs).toEqual([]);
+});
+
+test('Dashboard — onglet Collègues : sans fiche, un message clair et aucun chiffre inventé', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirStats(page, baseURL, { fiches: [], rattachements: [] });
+  await expect(page.getByText('Aucune fiche pour l\'instant')).toBeVisible();
+  await expect(page.getByText('Taux de résolution')).toHaveCount(0);
+  expect(errs).toEqual([]);
+});
+
+test('Dashboard — onglet Collègues : un atelier déplacé est compté dans son nouveau mois', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);   // l'atelier e1 est au 2026-12-01 ; le passage a copié 2026-11-30 avant son déplacement
+  const deplace = { fiches: [{ id: 'f1', nom: 'Fictive', prenom: 'Zoé', service: 'Social' }],
+    rattachements: [{ id: 'r1', ficheId: 'f1', atelierId: 'e1', date: '2026-11-30', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] };
+  await ouvrirStats(page, baseURL, deplace);
+  const choix = page.getByLabel('Période des statistiques collègues');
+  await expect(choix.locator('option')).toHaveText(['Toute la période', 'Année 2026', '2026-12']);   // pas de « 2026-11 » : le passage est rattaché au mois actuel de l'atelier
+  await choix.selectOption('2026-12');
+  const texte = await page.locator('body').innerText();
+  const i = texte.indexOf('Passages'); expect(texte.slice(Math.max(0, i - 12), i).trim()).toMatch(/1$/);
+  expect(errs).toEqual([]);
+});
