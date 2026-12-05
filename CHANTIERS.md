@@ -1,17 +1,16 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
-**État au 05/12/2026, 19:31 (Paris) — suivi des collègues.** En production : fiches stockées dans le navigateur
-(NextStep `3a2b4d2`, NEWGEN `a7c24d9`). **Au bac à sable, essai en cours** : écriture au serveur (AG-076, tables
-`collegues`, `collegues_passages`, `collegues_corbeille`), année de naissance, valeurs suggérées (AG-075), Corbeille des
-fiches 30 jours — NextStep `sandbox` `c183737`, NEWGEN `sandbox` `291a341` (déploiement vert ; non rouvert depuis ce poste).
-Décisions de l'utilisateur (05/12) : tout conseiller voit et modifie toutes les fiches, comme les ateliers ; conservation
-12 mois ; pas d'attente du DPD ; Corbeille oui, interrupteur Admin non. **Restent** : essai de l'utilisateur (deux
-navigateurs), « go production » (fusionner le serveur de la branche `ccr-2eb26db7-ssnvew` dans NEWGEN `main`, puis NextStep
-`sandbox` → `main`), report dans le client NEWGEN de l'année, des suggestions, de la synchro serveur et de la Corbeille
-(`scripts/parite.js`), inscription au registre RGPD des tables `collegues*`, séparation de la copie locale par compte
-(Codex), règle des homonymes sans année dans un collage. Annonce « Nouveautés » : après la démo du 08/12/2026, accord
-explicite sur le texte requis. Aucun chiffre du suivi dans le bilan mensuel avant l'audit de la règle 33. Piège : ne jamais
-`git add -A` dans un worktree où `node_modules` est un lien symbolique.
+**État au 05/12/2026, 20:49 (Paris) — suivi des collègues, EN PRODUCTION.** Fiches partagées au serveur
+(tables `collegues`, `collegues_passages`, `collegues_corbeille`), conservées 12 mois, Corbeille 30 jours restaurable par tout
+conseiller (page « Collègues » et onglet 🗑️ Corbeille), année de naissance facultative, valeurs suggérées. Décisions de
+l'utilisateur (05/12) : tout conseiller voit et modifie toutes les fiches comme les ateliers ; pas d'attente du DPD ; pas
+d'interrupteur Admin ; confirmation sur la ✕ du volet. NEWGEN `main` : serveur `2f5b8c1` (API déployée ✅ ; pages relancées à la
+main après une panne GitHub, ✅) puis écran porté `0c8c70b` (pages ✅) ; NextStep `main` `8dda8ea` (pages ✅). **Restent** :
+inscription au registre RGPD (`ateliers-backups`) des tables `collegues*` (12 mois ; Corbeille 30 jours), séparation de la
+copie locale par compte (Codex, AG-076), règle des homonymes sans année dans un collage, bouton « Supprimer la fiche » à
+remonter en haut de la fiche (mobile). Annonce « Nouveautés » : après la démo du 08/12/2026, accord explicite sur le texte
+requis. Aucun chiffre du suivi dans le bilan mensuel avant l'audit de la règle 33. Piège : ne jamais `git add -A` dans un
+worktree où `node_modules` est un lien symbolique.
 
 État au **29/11/2026** — Garde-fou cache-busting, base `main` `1032c44`. Le contrôle découvre les
 références locales `?v=` dans les balises script/link des pages HTML à la racine, dont `ts.html`. Il
