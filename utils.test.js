@@ -1437,3 +1437,36 @@ describe('statistiques du suivi — date de l\'atelier à jour (AG-074, constat 
     assert.equal(suiviStats(d(), suiviPeriode('2026-11')).passages, 1);
   });
 });
+
+describe('suivi des collègues — année de naissance et valeurs suggérées (AG-075)', () => {
+  const U = require('./utils.js');
+  it('année de naissance : vide permise, 4 chiffres de 1940 à l\'année en cours', () => {
+    assert.equal(U.anneeNaissanceValide('', 2026), true); assert.equal(U.anneeNaissanceValide(' 1975 ', 2026), true);
+    assert.deepEqual(['1939', '2027', '75', 'abcd', '19750'].map(v => U.anneeNaissanceValide(v, 2026)), [false, false, false, false, false]);
+  });
+  it('mêmes nom et prénom : conflit sauf si les deux années sont connues et différentes', () => {
+    const a = { nom: 'DU TEST', prenom: 'Alice', annee: '1975' };
+    assert.equal(U.suiviMemeIdentite(a, { nom: 'du test', prenom: 'alice', annee: '1980' }), false);
+    assert.equal(U.suiviMemeIdentite(a, { nom: 'du test', prenom: 'alice', annee: '1975' }), true);
+    assert.equal(U.suiviMemeIdentite(a, { nom: 'du test', prenom: 'alice', annee: '' }), true);
+    assert.equal(U.suiviMemeIdentite(a, { nom: 'du test', prenom: 'bob', annee: '1975' }), false);
+  });
+  it('refus d\'une fiche : homonyme sans année refusé, avec années différentes accepté, année invalide refusée', () => {
+    const d = { fiches: [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', annee: '1975' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob' }], rattachements: [] };
+    assert.match(U.suiviRaisonRefusFiche(d, 'f2', { nom: 'Du test', prenom: 'Alice', annee: '' }), /même|déjà ce nom/);
+    assert.equal(U.suiviRaisonRefusFiche(d, 'f2', { nom: 'Du test', prenom: 'Alice', annee: '1980' }), '');
+    assert.match(U.suiviRaisonRefusFiche(d, 'f2', { annee: '19' }), /4 chiffres/);
+  });
+  it('liste collée : un nom présent deux fois avec des années différentes = « homonyme », jamais rattaché au hasard', () => {
+    const fiches = [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', annee: '1975' }, { id: 'f2', nom: 'DU TEST', prenom: 'Alice', annee: '1980' }, { id: 'f3', nom: 'Exemple', prenom: 'Bob' }];
+    const r = U.rapprocherCollegues([{ nom: 'Du Test', prenom: 'alice' }, { nom: 'exemple', prenom: 'Bob' }, { nom: 'Neuf', prenom: 'Zoé' }], fiches);
+    assert.deepEqual(r.map(x => [x.statut, x.ficheId]), [['homonyme', null], ['existant', 'f3'], ['nouveau', null]]);
+  });
+  it('valeurs suggérées : sans doublon accent/casse, graphie la plus fréquente, triées ; vides ignorées', () => {
+    const f = [{ service: 'RH' }, { service: 'rh' }, { service: 'RH' }, { service: 'Ressources humaines' }, { service: ' ' }, {}];
+    assert.deepEqual(U.suiviValeursConnues(f, 'service'), ['Ressources humaines', 'RH']);
+    assert.equal(U.suiviCanon(f, 'service', ' rh '), 'RH');
+    assert.equal(U.suiviCanon(f, 'service', 'Finances'), 'Finances');
+    assert.equal(U.suiviCanon(f, 'service', ''), '');
+  });
+});
