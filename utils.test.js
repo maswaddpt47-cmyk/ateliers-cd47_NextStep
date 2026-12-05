@@ -1470,3 +1470,31 @@ describe('suivi des collègues — année de naissance et valeurs suggérées (A
     assert.equal(U.suiviCanon(f, 'service', ''), '');
   });
 });
+
+describe('suivi des collègues — opérations à envoyer au serveur (AG-076)', () => {
+  const U = require('./utils.js');
+  const F = (id, nom, extra = {}) => ({ id, nom, prenom: 'Zoé', annee: '', fonction: '', service: '', site: '', cree: '2026-12-05', ...extra });
+  const R = (id, fid, extra = {}) => ({ id, ficheId: fid, atelierId: 'a1', date: '2026-12-05', outils: ['Mail pro'], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '', ...extra });
+  it('rien ne change : aucune opération', () => {
+    const d = { fiches: [F('f1', 'A')], rattachements: [R('r1', 'f1')] };
+    assert.deepEqual(U.suiviDiff(d, JSON.parse(JSON.stringify(d))), []);
+  });
+  it('ajout : la fiche part avant son passage ; modification d\'un champ : une seule opération', () => {
+    const av = { fiches: [F('f1', 'A')], rattachements: [] };
+    const ap = { fiches: [F('f1', 'A'), F('f2', 'B')], rattachements: [R('r2', 'f2')] };
+    assert.deepEqual(U.suiviDiff(av, ap).map(o => o.op + ':' + (o.fiche ? o.fiche.id : o.r.id)), ['fiche:f2', 'rattachement:r2']);
+    const ap2 = { fiches: [F('f1', 'A', { annee: '1975' })], rattachements: [] };
+    assert.deepEqual(U.suiviDiff(av, ap2).map(o => o.op), ['fiche']);
+  });
+  it('suiteClose : false et absent sont deux états différents', () => {
+    const av = { fiches: [F('f1', 'A')], rattachements: [R('r1', 'f1', { suite: 'x' })] };
+    const ap = { fiches: av.fiches, rattachements: [R('r1', 'f1', { suite: 'x', suiteClose: false })] };
+    assert.equal(U.suiviDiff(av, ap).length, 1);
+  });
+  it('suppression d\'une fiche : une opération, sans « retirer » pour ses passages ; retrait d\'un passage seul : « retirer »', () => {
+    const av = { fiches: [F('f1', 'A'), F('f2', 'B')], rattachements: [R('r1', 'f1'), R('r2', 'f2')] };
+    assert.deepEqual(U.suiviDiff(av, { fiches: [F('f2', 'B')], rattachements: [R('r2', 'f2')] }), [{ op: 'supprimerFiche', id: 'f1' }]);
+    assert.deepEqual(U.suiviDiff(av, { fiches: av.fiches, rattachements: [R('r1', 'f1')] }), [{ op: 'retirer', id: 'r2' }]);
+  });
+});
+

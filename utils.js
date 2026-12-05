@@ -595,6 +595,22 @@ function suiviRaisonRefusFiche(d, id, champs) {
   if (!anneeNaissanceValide(cible.annee)) return 'L\'année de naissance compte 4 chiffres (1940 à l\'année en cours), ou reste vide.';
   return d.fiches.some(f => f.id !== id && suiviMemeIdentite(f, cible)) ? 'Une autre fiche porte déjà ce nom et ce prénom : pour deux homonymes, renseigne l\'année de naissance des deux.' : '';
 }
+// Différence entre deux états du suivi (AG-076) : les opérations à envoyer au serveur pour passer de `avant` à `apres`.
+// Fiches d'abord (un passage a besoin de sa fiche), suppressions ensuite ; supprimer une fiche emporte ses passages côté serveur.
+function suiviDiff(avant, apres) {
+  const A = avant || { fiches: [], rattachements: [] }, B = apres || { fiches: [], rattachements: [] };
+  const champsF = ['nom', 'prenom', 'annee', 'fonction', 'service', 'site', 'cree'];
+  const normF = f => champsF.map(k => String(f[k] == null ? '' : f[k])).join('\u0001');
+  const normR = r => JSON.stringify([r.ficheId, r.atelierId, r.date, r.outils || [], r.nature, +r.minutes || 0, r.resolu, r.suite || '', r.suiteClose === true ? 1 : r.suiteClose === false ? 0 : null]);
+  const fa = new Map((A.fiches || []).map(f => [f.id, f])), ra = new Map((A.rattachements || []).map(r => [r.id, r]));
+  const fb = new Set((B.fiches || []).map(f => f.id)), ops = [];
+  (B.fiches || []).forEach(f => { if (!fa.has(f.id) || normF(fa.get(f.id)) !== normF(f)) ops.push({ op: 'fiche', fiche: f }); });
+  (B.rattachements || []).forEach(r => { if (!ra.has(r.id) || normR(ra.get(r.id)) !== normR(r)) ops.push({ op: 'rattachement', r }); });
+  (A.fiches || []).forEach(f => { if (!fb.has(f.id)) ops.push({ op: 'supprimerFiche', id: f.id }); });
+  const rb = new Set((B.rattachements || []).map(r => r.id));
+  (A.rattachements || []).forEach(r => { if (!rb.has(r.id) && fb.has(r.ficheId)) ops.push({ op: 'retirer', id: r.id }); });
+  return ops;
+}
 // Une ligne par fiche : nombre d'ateliers rattachés et suites ouvertes, triées par nom.
 function suiviResume(d) {
   return d.fiches.map(f => {
@@ -1484,6 +1500,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, suiviMemeIdentite, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, suiviMemeIdentite, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }

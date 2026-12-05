@@ -5,8 +5,9 @@ const { test, expect } = require('@playwright/test');
 const ENTREE = { _id: 'e1', _n: 1, statut: 'Planifié', date: '2026-12-01', horaire: '09:00', ampm: 'AM', orienteur: 'CCAS', commune: 'AGEN (47000)', lieu: 'Mairie', thematique: 'Démarches en ligne', inscrits: 8, presents: 0, public: 'Séniors', conseiller: 'Alice Martin', co_animateur: '', structure_partenaire: '', residence: '', remarques: '', materiel: [], nb_ordinateurs: '', ouvert_a_tous: 'Non' };
 const STRUCTURES = ['France Services Santé', 'Mission locale'];
 
-async function serveur(page, { role = 'user', entree = ENTREE } = {}) {
-  const etat = { ecritures: [], listes: [] };
+async function serveur(page, { role = 'user', entree = ENTREE, collegues = null, panne = false } = {}) {
+  // collegues : état du serveur (fiches, rattachements) ; null = ancienne API sans suivi (réponse vide, la copie du navigateur sert)
+  const etat = { ecritures: [], listes: [], ops: [], lectures: 0, srv: collegues, panne };
   await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
     const q = new URLSearchParams(route.request().postData() || ''); const url = route.request().url();
     const action = q.get('action') || new URL(url).searchParams.get('action');
@@ -16,6 +17,20 @@ async function serveur(page, { role = 'user', entree = ENTREE } = {}) {
     else if (action === 'getAll') r = { ok: true, years: [2026], entries: [entree], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand', 'Claire Petit'], publics: ['Séniors'], materiels: [], structures: STRUCTURES }, visibility: { saisie: true, historique: true, dashboard: true, carte: true, bingo: true, calendrier: true, agenda: true, roadmap: true, gestion_ordi: true }, conseiller_colors: {}, conseillers_inactifs: [], stockOrdinateurs: 10, materielsCaches: [], tickets: { nouveaux: 0, derniere_reponse: '' } };
     else if (action === 'saveEntry') { const e = JSON.parse(q.get('entry') || '{}'); etat.ecritures.push(e); r = { ok: true, _id: e._id }; }
     else if (action === 'saveLists') { etat.listes.push(JSON.parse(q.get('lists') || '{}')); }
+    else if (action === 'getCollegues' && etat.srv && ++etat.lectures) r = { ok: true, fiches: etat.srv.fiches, rattachements: etat.srv.rattachements };
+    else if (action === 'ecrireCollegues') {
+      if (etat.panne) { await route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"Panne simulée"}' }); return; }
+      const ops = JSON.parse(q.get('ops') || '[]'); etat.ops.push(...ops);
+      if (etat.srv) {
+        ops.forEach(o => {
+          if (o.op === 'fiche') etat.srv.fiches = etat.srv.fiches.filter(f => f.id !== o.fiche.id).concat([o.fiche]);
+          else if (o.op === 'rattachement') etat.srv.rattachements = etat.srv.rattachements.filter(x => x.id !== o.r.id).concat([o.r]);
+          else if (o.op === 'supprimerFiche') { etat.srv.fiches = etat.srv.fiches.filter(f => f.id !== o.id); etat.srv.rattachements = etat.srv.rattachements.filter(x => x.ficheId !== o.id); }
+          else if (o.op === 'retirer') etat.srv.rattachements = etat.srv.rattachements.filter(x => x.id !== o.id);
+        });
+        r = { ok: true, refus: [], fiches: etat.srv.fiches, rattachements: etat.srv.rattachements };
+      }
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
   });
   return etat;
@@ -144,6 +159,50 @@ test('Page Collègues : vue d\'ensemble, recherche, suites ouvertes comptées', 
   await expect(page.locator('[data-fiche]')).toHaveCount(1);
   await page.getByLabel('Rechercher un collègue').fill('zzz');
   await expect(page.getByText('Aucun collègue ne correspond')).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('Serveur — une modification part au serveur sous forme d\'opérations, et un autre navigateur retrouve les fiches', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)) } });
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  // la copie du navigateur est vide : les fiches viennent du serveur
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  const bob = page.locator('[data-fiche="sf_bob"]');
+  await bob.getByRole('button').first().click();
+  await bob.getByLabel('Service de la fiche').fill('Direction');
+  await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  await expect.poll(() => etat.ops.length).toBe(1);
+  expect(etat.ops[0].op).toBe('fiche'); expect(etat.ops[0].fiche.service).toBe('Direction');
+  expect(etat.srv.fiches.find(f => f.id === 'sf_bob').service).toBe('Direction');
+  expect(errs).toEqual([]);
+});
+
+test('Serveur — panne : l\'écriture reste en file, la copie locale est à jour, puis rejouée au chargement suivant', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)) }, panne: true });
+  await ouvrirPage(page, baseURL);
+  const bob = page.locator('[data-fiche="sf_bob"]');
+  await bob.getByRole('button').first().click();
+  await bob.getByLabel('Site de la fiche').fill('Villeneuve');
+  await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  await expect(page.getByText(/enregistrement serveur différé/)).toBeVisible();
+  expect((await lire(page)).fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');   // la copie locale est à jour
+  const file = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1')));
+  expect(file.length).toBe(1);
+  expect(etat.srv.fiches.find(f => f.id === 'sf_bob').site).toBe('');   // le serveur n'a rien reçu
+  // la panne dure : au rechargement, la copie locale non envoyée n'est pas écrasée par l'état (ancien) du serveur
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+  await page.waitForTimeout(1200);   // laisse au chargement le temps de lire le serveur, s'il le faisait (sa réponse, ancienne, écraserait la copie)
+  await expect(page.locator('[data-fiche="sf_bob"]')).toBeVisible();
+  expect((await lire(page)).fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1')))).length).toBe(1);
+  etat.panne = false;   // le serveur revient : la file est rejouée au prochain chargement de l'écran
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+  await expect.poll(() => etat.srv.fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1')))).toEqual([]);
   expect(errs).toEqual([]);
 });
 

@@ -714,6 +714,8 @@ const GAS_ACTIONS_ECRITURE = new Set([
   'tsCreerCompte','tsReinitMdp','tsActiver','tsSupprimer',
   // Liens Partage47 (AG-065) : rejouable côté serveur (déjà présent / déjà retiré), jamais doublé en vol.
   'lienAtelier',
+  // Suivi des collègues (AG-076) : opérations rejouables (id client), jamais doublées en vol.
+  'ecrireCollegues',
   // Mémoire « déjà lu » (AG-066) : rejouable (ne diminue jamais), mais jamais doublée en vol.
   'marquerLu'
 ]);
@@ -2723,15 +2725,71 @@ function lireLienRappel(){
   return {fragment,id,annee,volet};
 }
 
-// ── Suivi des collègues (prototype du bac à sable, 04/12/2026) ───────────────────────────────────────────
-// Onglet « 👥 Collègues » du volet : coller la liste des présents, voir ce qui est déjà suivi, rattacher le groupe en une fois.
-// Les fiches restent DANS CE NAVIGATEUR (aucun envoi au serveur) : le stockage attend les décisions du DPD (note du 04/12/2026).
-const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';
+// ── Suivi des collègues (AG-076, 05/12/2026) ─────────────────────────────────────────────────────────────
+// Les fiches vivent AU SERVEUR (tables `collegues` et `collegues_passages`, visibles et modifiables par tout conseiller,
+// conservées 12 mois). Le navigateur garde une copie (affichage immédiat, lecture hors ligne) : toute écriture s'applique
+// d'abord à la copie, puis part au serveur sous forme d'opérations rejouables (id fourni par le client). Une file persistante
+// rejoue ce qui n'a pas pu partir ; le serveur répond par l'état complet, qui devient la référence.
+const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';   // clé gardée : la copie du prototype sert de reprise (une seule fois)
+const SUIVI_CLE_FILE='suivi_collegues_file_v1', SUIVI_CLE_REPRISE='suivi_collegues_repris_v1';
 function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[]};}catch(_){return{fiches:[],rattachements:[]};}}
-function suiviEcrire(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
+function suiviFile(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_FILE)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+function suiviEcrireCopie(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
+let suiviEnCours=null;
+// Envoie la file au serveur, par paquets ; s'arrête au premier échec (réessayé au prochain chargement ou à la prochaine écriture).
+function suiviVider(){
+  if(suiviEnCours)return suiviEnCours;
+  const p=(async()=>{
+    try{
+      while(suiviFile().length){
+        const lot=suiviFile().slice(0,200);
+        const r=await window.apiFetch('ecrireCollegues',{ops:lot});
+        if(!(r&&r.ok))throw new Error((r&&r.error)||'Enregistrement impossible');
+        try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(suiviFile().slice(lot.length)));}catch(_){}
+        if(r.refus&&r.refus.length&&typeof showToast==='function')showToast('⚠️ Refusé par le serveur : '+r.refus[0].raison,false);
+        if(!suiviFile().length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[]});
+      }
+      return true;
+    }catch(e){if(typeof showToast==='function')showToast('⚠️ Collègues : enregistrement serveur différé ('+(e&&e.message||'réseau')+'), nouvel essai au prochain chargement',false);return false;}
+  })();
+  suiviEnCours=p;
+  const fin=()=>{if(suiviEnCours===p)suiviEnCours=null;};p.then(fin,fin);
+  return p;
+}
+// Écriture : copie locale immédiate + opérations en file vers le serveur.
+function suiviEcrire(d){
+  const ops=suiviDiff(suiviLire(),d);
+  if(!suiviEcrireCopie(d))return false;
+  if(ops.length){try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(suiviFile().concat(ops)));}catch(_){return false;}suiviVider().then(()=>{try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}});}
+  return true;
+}
+// Chargement : rejoue la file, reprend UNE fois la copie du prototype (fiches absentes du serveur), puis lit l'état du serveur.
+async function suiviCharger(){
+  try{
+    await suiviVider();
+    if(suiviFile().length)return suiviLire();
+    const r=await window.apiFetch('getCollegues',{});
+    if(!(r&&r.ok&&Array.isArray(r.fiches)))return null;
+    const srv={fiches:r.fiches,rattachements:r.rattachements||[]};
+    let repris=false;try{repris=!!localStorage.getItem(SUIVI_CLE_REPRISE);}catch(_){}
+    if(!repris){
+      const reprise=suiviDiff(srv,suiviLire()).filter(o=>o.op==='fiche'||o.op==='rattachement');   // jamais de suppression à la reprise
+      try{localStorage.setItem(SUIVI_CLE_REPRISE,'1');}catch(_){}
+      if(reprise.length){try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(reprise));}catch(_){}await suiviVider();return suiviLire();}
+    }
+    suiviEcrireCopie(srv);
+    return srv;
+  }catch(_){return null;}
+}
+// Données du suivi pour un écran : copie locale tout de suite, état du serveur dès qu'il arrive.
+function useSuiviData(){
+  const[data,setData]=React.useState(suiviLire);
+  React.useEffect(()=>{let vivant=true;const relire=()=>{if(vivant)setData(suiviLire());};suiviCharger().then(d=>{if(vivant&&d)setData(d);});window.addEventListener('suivi:maj',relire);return()=>{vivant=false;window.removeEventListener('suivi:maj',relire);};},[]);
+  return[data,setData];
+}
 function SuiviCollegues({atelier}){
   const idA=atelier&&atelier._id;
-  const[data,setData]=React.useState(suiviLire);
+  const[data,setData]=useSuiviData();
   const[ouvert,setOuvert]=React.useState(false);
   const[texte,setTexte]=React.useState('');
   const[analyse,setAnalyse]=React.useState(null);
@@ -2832,7 +2890,7 @@ function EditeurRattachement({r,onSave,onCancel}){
 }
 // Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
 function VueCollegues({entries}){
-  const[data,setData]=React.useState(suiviLire);
+  const[data,setData]=useSuiviData();
   const[q,setQ]=React.useState('');
   const[ouverte,setOuverte]=React.useState(null);
   const[edit,setEdit]=React.useState(null);     // id du rattachement en cours de modification
@@ -2903,7 +2961,7 @@ function VueCollegues({entries}){
 }
 // Onglet « 👥 Collègues » du Dashboard (prototype) : statistiques des fiches, règles de calcul validées le 04/12/2026.
 function VueStatsCollegues({entries}){
-  const[data]=React.useState(suiviLire);
+  const[data]=useSuiviData();
   const[choix,setChoix]=React.useState('tout');
   const mois=suiviStats(data,{},entries).parMois.map(g=>g.cle).filter(m=>/^\d{4}-\d{2}$/.test(m)).sort().reverse();   // mois réels des ateliers
   const annees=[...new Set(mois.map(m=>m.slice(0,4)))];
