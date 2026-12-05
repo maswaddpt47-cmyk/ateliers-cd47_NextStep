@@ -1303,6 +1303,18 @@ window.authToken = {
     // d'être oublié ici, sinon il restait valable 6 h. keepalive : l'envoi part
     // même si la page se ferme. Sans réponse attendue : oublier le jeton ici
     // ne doit jamais dépendre du réseau.
+    // Suivi des collègues (AG-076, 05/12/2026) : la copie nominative de CE compte est effacée de l'appareil ; la file d'envoi n'est gardée
+    // que si elle contient encore des opérations non parties (les perdre perdrait des saisies), avec un avertissement.
+    try{
+      if(typeof suiviMoi==='function'){
+        const m=suiviMoi();
+        if(m){
+          localStorage.removeItem(suiviCle(SUIVI_CLE_LOCALE,m));
+          if(suiviFile(m).length){if(typeof showToast==='function')showToast('⚠️ '+suiviFile(m).length+' modification(s) du suivi des collègues n\'ont pas encore été envoyées : reconnecte-toi sur cet appareil pour qu\'elles partent.',false);}
+          else localStorage.removeItem(suiviCle(SUIVI_CLE_FILE,m));
+        }
+      }
+    }catch(_){}
     const t = sessionStorage.getItem('gs_token');
     if(t){
       try{ fetch(`${API_PHP_URL}?action=logout`, {method:'POST', keepalive:true, headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'token='+encodeURIComponent(t)}).catch(()=>{}); }catch(_){}

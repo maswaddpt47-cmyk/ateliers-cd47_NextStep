@@ -600,3 +600,25 @@ test('Session — un changement de compte pendant un envoi ne déplace ni la fil
   expect(res.copieB).toBeNull();                      // rien chez B
   expect(errs).toEqual([]);
 });
+
+test('Déconnexion — la copie nominative du compte est effacée de l\'appareil ; la file n\'est gardée que si elle contient des opérations non parties', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page, { collegues: { fiches: [], rattachements: [] } });
+  await connecter(page, baseURL);
+  const r = await page.evaluate(() => {
+    const m = suiviMoi(), lire = k => localStorage.getItem(suiviCle(k, m)) !== null;
+    suiviEcrireCopie({ fiches: [{ id: 'sf_x', nom: 'Fictif' }], rattachements: [], corbeille: [] });
+    const apres = [];
+    window.authToken.set('t'); window.authToken.clear();
+    sessionStorage.setItem('gs_moi', m);
+    apres.push([lire(SUIVI_CLE_LOCALE), lire(SUIVI_CLE_FILE)]);   // file vide : tout est effacé
+    suiviEcrireCopie({ fiches: [{ id: 'sf_x', nom: 'Fictif' }], rattachements: [], corbeille: [] });
+    suiviEcrireFile([{ op: 'supprimerFiche', id: 'sf_x', k: 'kk' }]);
+    window.authToken.clear();
+    sessionStorage.setItem('gs_moi', m);
+    apres.push([lire(SUIVI_CLE_LOCALE), lire(SUIVI_CLE_FILE)]);   // opérations en attente : la file reste, pas la copie
+    return apres;
+  });
+  expect(r).toEqual([[false, false], [false, true]]);
+  expect(errs).toEqual([]);
+});
