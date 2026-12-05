@@ -540,7 +540,7 @@ test('Compte — la copie et la file sont propres à chaque compte ; l\'ancienne
   await expect(page.locator('[data-fiche="sf_autre"]')).toHaveCount(0);     // la copie de Bruno n'est pas celle d'Alice
   expect(etat.ops.map(o => o.fiche && o.fiche.id)).toEqual(['sf_attente']);
   const cles = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('suivi_collegues')).sort());
-  expect(cles).toEqual(['suivi_collegues_file_v1:alice martin', 'suivi_collegues_proto_v1:alice martin', 'suivi_collegues_proto_v1:bruno durand']);   // anciennes clés retirées
+  expect(cles).toEqual(['suivi_collegues_file_v1:alice martin', 'suivi_collegues_proto_v1:alice martin', 'suivi_collegues_proto_v1:bruno durand', 'suivi_collegues_repris_v1']);   // anciennes clés retirées
   expect((await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1:bruno durand')))).fiches.map(f => f.id)).toEqual(['sf_autre']);   // copie de Bruno intacte
   expect(errs).toEqual([]);
 });
@@ -557,5 +557,46 @@ test('Page Collègues : consigne « pas de donnée de santé » affichée, bouto
   const enregistrer = await haut(zoe.getByRole('button', { name: 'Enregistrer la fiche' }));
   const champNom = await haut(zoe.getByLabel('Nom de la fiche').or(zoe.getByLabel('Nom', { exact: true })).first());
   expect(supprimer).toBeLessThan(champNom); expect(enregistrer).toBeLessThan(champNom);
+  expect(errs).toEqual([]);
+});
+
+test('Reprise — première ouverture hors réseau : l\'ancienne copie reste ; ensuite seuls les ajouts sont repris (jamais une suppression historique)', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const fiche = (id, nom) => ({ id, nom, prenom: 'Fictif', annee: '', fonction: '', service: '', site: '', cree: '2026-12-01' });
+  const etat = await serveur(page, { collegues: null });   // lecture serveur impossible
+  await page.addInitScript(([a, f]) => { try { if (!sessionStorage.getItem('init-suivi')) {
+    localStorage.setItem('suivi_collegues_proto_v1', JSON.stringify({ fiches: [a], rattachements: [] }));
+    localStorage.setItem('suivi_collegues_file_v1', JSON.stringify([{ op: 'supprimerFiche', id: 'sf_srv', k: 'h1' }, f]));
+    sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [fiche('sf_local', 'Localseule'), { op: 'fiche', k: 'h2', fiche: fiche('sf_hist', 'Historique') }]);
+  await connecter(page, baseURL);
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+  await page.waitForTimeout(800);
+  const gardees = await page.evaluate(() => [localStorage.getItem('suivi_collegues_proto_v1') !== null, localStorage.getItem('suivi_collegues_file_v1') !== null]);
+  expect(gardees).toEqual([true, true]);   // rien n'est retiré tant que le serveur n'a pas répondu
+  // le serveur répond : la suppression historique n'est pas rejouée, les ajouts partent
+  etat.srv = { fiches: [fiche('sf_srv', 'Serveur')], rattachements: [] };
+  await page.evaluate(() => suiviCharger());
+  expect(etat.ops.map(o => o.op + ':' + (o.fiche ? o.fiche.id : o.id)).sort()).toEqual(['fiche:sf_hist', 'fiche:sf_local']);
+  expect(etat.srv.fiches.map(f => f.id).sort()).toEqual(['sf_hist', 'sf_local', 'sf_srv']);
+  expect(errs).toEqual([]);
+});
+
+test('Session — un changement de compte pendant un envoi ne déplace ni la file ni la copie vers l\'autre compte', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page, { collegues: { fiches: [], rattachements: [] } });
+  await connecter(page, baseURL);
+  const res = await page.evaluate(async () => {
+    const op = { op: 'fiche', k: 'kA', fiche: { id: 'sf_a', nom: 'Alicien', prenom: 'Fictif', annee: '', fonction: '', service: '', site: '', cree: '2026-12-01' } };
+    const moiA = suiviMoi();
+    localStorage.setItem(suiviCle('suivi_collegues_file_v1', moiA), JSON.stringify([op]));
+    const vrai = window.apiFetch, getMoi = window.authToken.getMoi;
+    window.apiFetch = async (...a) => { window.authToken.getMoi = () => 'Bruno Durand'; return { ok: true, refus: [], fiches: [op.fiche], rattachements: [], corbeille: [] }; };
+    await suiviVider();
+    window.apiFetch = vrai; window.authToken.getMoi = getMoi;
+    return { fileA: JSON.parse(localStorage.getItem('suivi_collegues_file_v1:' + moiA) || '[]').length, copieA: JSON.parse(localStorage.getItem('suivi_collegues_proto_v1:' + moiA) || '{}').fiches, copieB: localStorage.getItem('suivi_collegues_proto_v1:bruno durand') };
+  });
+  expect(res.fileA).toBe(0);                          // opération d'A acquittée dans la file d'A
+  expect((res.copieA || []).map(f => f.id)).toEqual(['sf_a']);   // réponse écrite chez A
+  expect(res.copieB).toBeNull();                      // rien chez B
   expect(errs).toEqual([]);
 });

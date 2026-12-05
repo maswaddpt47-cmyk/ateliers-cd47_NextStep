@@ -2734,33 +2734,35 @@ const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';   // clé SANS compte : la co
 const SUIVI_CLE_FILE='suivi_collegues_file_v1', SUIVI_CLE_REPRISE='suivi_collegues_repris_v1';
 // Copie et file propres à chaque compte (05/12/2026, Codex AG-076) : deux conseillers sur un même appareil ne voient pas la copie
 // de l'autre et n'envoient pas ses opérations en attente. Identité = personne connectée (gs_moi), sans casse ni espaces de bord.
-function suiviCle(base){let m='';try{m=String((window.authToken&&window.authToken.getMoi&&window.authToken.getMoi())||'').trim().toLowerCase();}catch(_){}return base+':'+m;}
-function suiviLire(){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_LOCALE))||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
-function suiviFile(){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_FILE))||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
-function suiviEcrireCopie(d){try{localStorage.setItem(suiviCle(SUIVI_CLE_LOCALE),JSON.stringify(d));return true;}catch(_){return false;}}
+function suiviMoi(){let m='';try{m=String((window.authToken&&window.authToken.getMoi&&window.authToken.getMoi())||'').trim().toLowerCase();}catch(_){}return m;}
+function suiviCle(base,m){return base+':'+(m===undefined?suiviMoi():m);}
+function suiviLire(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_LOCALE,m))||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
+function suiviFile(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_FILE,m))||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+function suiviEcrireCopie(d,m){try{localStorage.setItem(suiviCle(SUIVI_CLE_LOCALE,m),JSON.stringify(d));return true;}catch(_){return false;}}
 let suiviEnCours=null;
-function suiviEcrireFile(f){try{localStorage.setItem(suiviCle(SUIVI_CLE_FILE),JSON.stringify(f));return true;}catch(_){return false;}}
+function suiviEcrireFile(f,m){try{localStorage.setItem(suiviCle(SUIVI_CLE_FILE,m),JSON.stringify(f));return true;}catch(_){return false;}}
 // Envoie la file au serveur, par paquets ; s'arrête au premier échec (réessayé au prochain chargement ou à la prochaine écriture).
 // Chaque opération porte un identifiant (k) : une opération acquittée est retirée de la file COURANTE par son identifiant, pas par sa
 // position, et un verrou entre onglets (Web Locks) empêche deux onglets d'envoyer la même opération (Codex, AG-076, 05/12/2026).
 function suiviVider(){
-  if(suiviEnCours)return suiviEnCours;
+  const m=suiviMoi();   // identité figée pour tout l'envoi : un changement de compte en cours de route ne déplace ni lecture ni écriture (Codex, AG-076)
+  if(suiviEnCours&&suiviEnCours.m===m)return suiviEnCours.p;
   const envoyer=async()=>{
     try{
-      while(suiviFile().length){
-        const lot=suiviFile().slice(0,200),cles=new Set(lot.map(o=>o.k));
+      while(suiviFile(m).length){
+        const lot=suiviFile(m).slice(0,200),cles=new Set(lot.map(o=>o.k));
         const r=await window.apiFetch('ecrireCollegues',{ops:lot});
         if(!(r&&r.ok))throw new Error((r&&r.error)||'Enregistrement impossible');
-        suiviEcrireFile(suiviFile().filter(o=>!cles.has(o.k)));
+        suiviEcrireFile(suiviFile(m).filter(o=>!cles.has(o.k)),m);
         if(r.refus&&r.refus.length&&typeof showToast==='function')showToast('⚠️ Refusé par le serveur : '+r.refus[0].raison,false);
-        if(!suiviFile().length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]});
+        if(!suiviFile(m).length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]},m);
       }
       return true;
     }catch(e){if(typeof showToast==='function')showToast('⚠️ Collègues : enregistrement serveur différé ('+(e&&e.message||'réseau')+'), nouvel essai au prochain chargement',false);return false;}
   };
   const p=(typeof navigator!=='undefined'&&navigator.locks&&navigator.locks.request)?navigator.locks.request('suivi-collegues-envoi',envoyer):envoyer();
-  suiviEnCours=p;
-  const fin=()=>{if(suiviEnCours===p)suiviEnCours=null;};p.then(fin,fin);
+  const cur={m,p};suiviEnCours=cur;
+  const fin=()=>{if(suiviEnCours===cur)suiviEnCours=null;};p.then(fin,fin);
   return p;
 }
 // Écriture : copie locale immédiate + opérations en file vers le serveur.
@@ -2770,47 +2772,56 @@ function suiviEcrire(d){
   if(ops.length){const marque=ops.map(o=>({...o,k:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));if(!suiviEcrireFile(suiviFile().concat(marque)))return false;suiviVider().then(()=>{try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}});}
   return true;
 }
-// Ancienne copie et ancienne file (clés sans compte) : le premier compte qui charge récupère les opérations en attente (rejouables,
-// idempotentes) et la copie, puis les clés sont retirées ; un second compte du même appareil n'y touche pas.
+// Ancienne copie et ancienne file (clés sans compte) : LUES sans rien retirer. Elles ne sont retirées qu'après une lecture serveur réussie
+// et la mise en file des ajouts à reprendre (première ouverture hors réseau : rien n'est perdu). Les opérations de l'ancienne file ne sont
+// reprises qu'en AJOUTS (jamais une modification ou suppression attribuée à un autre compte).
 function suiviAncien(){
   try{
     const copie=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null');
     const file=JSON.parse(localStorage.getItem(SUIVI_CLE_FILE)||'[]');
-    if(!copie&&!(Array.isArray(file)&&file.length))return null;
-    if(Array.isArray(file)&&file.length){if(!suiviEcrireFile(suiviFile().concat(file)))return null;}
-    localStorage.removeItem(SUIVI_CLE_FILE);
-    localStorage.removeItem(SUIVI_CLE_LOCALE);
-    return copie&&Array.isArray(copie.fiches)?{fiches:copie.fiches,rattachements:Array.isArray(copie.rattachements)?copie.rattachements:[]}:null;
+    const f=Array.isArray(file)?file:[];
+    if(!copie&&!f.length)return null;
+    return{copie:copie&&Array.isArray(copie.fiches)?{fiches:copie.fiches,rattachements:Array.isArray(copie.rattachements)?copie.rattachements:[]}:null,file:f};
   }catch(_){return null;}
 }
-// Chargement : rejoue la file, reprend UNE fois l'ancienne copie du navigateur (fiches absentes du serveur), puis lit l'état du serveur.
+function suiviCleKeyAjout(srv){return o=>(o.op==='fiche'&&!srv.fiches.some(f=>f.id===o.fiche.id))||(o.op==='rattachement'&&!srv.rattachements.some(r=>r.id===o.r.id));}
+// Chargement : rejoue la file, lit l'état du serveur, reprend UNE fois l'ancienne copie du navigateur (ajouts seulement).
 async function suiviCharger(){
+  const m=suiviMoi();
   try{
-    const ancienne=suiviAncien();
     await suiviVider();
-    if(suiviFile().length)return suiviLire();
+    if(suiviMoi()!==m)return null;
+    if(suiviFile(m).length)return suiviLire(m);
     const r=await window.apiFetch('getCollegues',{});
+    if(suiviMoi()!==m)return null;   // session changée pendant la lecture : réponse écartée
     if(!(r&&r.ok&&Array.isArray(r.fiches)))return null;
     const srv={fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]};
-    let repris=false;try{repris=!!localStorage.getItem(SUIVI_CLE_REPRISE);}catch(_){}
-    if(!repris&&ancienne){
-      // Reprise = AJOUTS seulement : une fiche ou un passage dont l'identifiant existe déjà au serveur n'est jamais remplacé par la copie (Codex, AG-076).
-      const reprise=suiviDiff(srv,ancienne).filter(o=>(o.op==='fiche'&&!srv.fiches.some(f=>f.id===o.fiche.id))||(o.op==='rattachement'&&!srv.rattachements.some(r=>r.id===o.r.id))).map(o=>({...o,k:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));
-      try{localStorage.setItem(SUIVI_CLE_REPRISE,'1');}catch(_){}
-      if(reprise.length){suiviEcrireFile(suiviFile().concat(reprise));await suiviVider();return suiviLire();}
+    const anc=suiviAncien();
+    if(anc){
+      // Reprise = AJOUTS seulement : une fiche ou un passage dont l'identifiant existe déjà au serveur n'est jamais remplacé par la copie.
+      const ajout=suiviCleKeyAjout(srv);
+      const dep=anc.copie?suiviDiff(srv,anc.copie).filter(ajout):[];
+      const dej=new Set(dep.map(o=>o.op==='fiche'?'f'+o.fiche.id:'r'+o.r.id));
+      const hist=anc.file.filter(o=>o&&ajout(o)&&!dej.has(o.op==='fiche'?'f'+o.fiche.id:'r'+o.r.id));
+      const reprise=dep.concat(hist).map(o=>({...o,k:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));
+      if(reprise.length&&!suiviEcrireFile(suiviFile(m).concat(reprise),m))return srv;   // file non écrite : on garde l'ancienne copie, rien n'est retiré
+      try{localStorage.removeItem(SUIVI_CLE_FILE);localStorage.removeItem(SUIVI_CLE_LOCALE);localStorage.setItem(SUIVI_CLE_REPRISE,'1');}catch(_){}
+      if(reprise.length){await suiviVider();return suiviMoi()===m?suiviLire(m):null;}
     }
-    suiviEcrireCopie(srv);
+    suiviEcrireCopie(srv,m);
     return srv;
   }catch(_){return null;}
 }
 // Restauration d'une fiche de la Corbeille (30 jours) : file d'abord vidée (une suppression en attente ne doit pas passer après),
-// puis une action dédiée ; la réponse du serveur devient la copie locale. Renvoie {ok,message,passagesPerdus}.
+// puis une action dédiée ; la réponse du serveur devient la copie locale, sauf si une opération est entrée en file pendant l'appel
+// (suppression depuis un autre onglet) : elle part d'abord et l'état serveur final fait foi. Renvoie {ok,message,passagesPerdus}.
 async function suiviRestaurer(id){
+  const m=suiviMoi();
   try{
-    if(!(await suiviVider())&&suiviFile().length)return{ok:false,message:'Des modifications attendent encore leur envoi au serveur : réessaie dans un instant.'};
+    if(!(await suiviVider())&&suiviFile(m).length)return{ok:false,message:'Des modifications attendent encore leur envoi au serveur : réessaie dans un instant.'};
     const r=await window.apiFetch('restaurerCollegue',{id});
     if(!(r&&r.ok))return{ok:false,message:(r&&r.error)||'Restauration impossible'};
-    suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]});
+    if(suiviFile(m).length)await suiviVider();else suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]},m);
     try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}
     return{ok:true,passagesPerdus:r.passagesPerdus||0};
   }catch(e){return{ok:false,message:'Restauration impossible ('+(e&&e.message||'réseau')+')'};}
