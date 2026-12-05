@@ -1,5 +1,17 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
+**État au 05/12/2026, 11:00 (Paris) — suivi des collègues.** En production : NextStep `3a2b4d2`
+(pages ✅ ; `74bc9c0` avait échoué à cause d'un lien `node_modules` versionné par erreur, retiré) et
+NEWGEN `a7c24d9`. Code serveur du bilan (`--chiffres`) et inscrits alignés sur les présents déployés avec
+NEWGEN. Au bac à sable NextStep (`sandbox` `a6f519c`) : année de naissance facultative (homonymes),
+valeurs suggérées Service/Site/Fonction (AG-075), pas encore portés dans NEWGEN. Blocs AG-075 et AG-076
+(écriture au serveur) publiés, réponse de Codex attendue. **Décisions en attente de l'utilisateur
+(AG-076)** : qui voit/modifie quelles fiches, durée de conservation et purge, accord du DPD et des
+Archives avant données réelles. Annonce « Nouveautés » : texte prêt, publication après la démo du
+08/12/2026 (accord explicite de l'utilisateur requis). Comparaison automatique du bilan 2026-11 lancée
+le 05/12 (résultat à lire dans ateliers-backups). Piège : ne jamais `git add -A` dans un worktree où
+`node_modules` est un lien symbolique.
+
 État au **29/11/2026** — Garde-fou cache-busting, base `main` `1032c44`. Le contrôle découvre les
 références locales `?v=` dans les balises script/link des pages HTML à la racine, dont `ts.html`. Il
 vérifie aussi l'appel différé de `xlsxstyle.js` dans `admin_app.js`, en plus de son préchargement
