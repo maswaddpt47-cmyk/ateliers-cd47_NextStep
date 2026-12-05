@@ -2730,13 +2730,16 @@ function lireLienRappel(){
 // conservées 12 mois). Le navigateur garde une copie (affichage immédiat, lecture hors ligne) : toute écriture s'applique
 // d'abord à la copie, puis part au serveur sous forme d'opérations rejouables (id fourni par le client). Une file persistante
 // rejoue ce qui n'a pas pu partir ; le serveur répond par l'état complet, qui devient la référence.
-const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';   // clé gardée : la copie du prototype sert de reprise (une seule fois)
+const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';   // clé SANS compte : la copie du prototype (et des premières versions serveur), reprise une seule fois puis retirée
 const SUIVI_CLE_FILE='suivi_collegues_file_v1', SUIVI_CLE_REPRISE='suivi_collegues_repris_v1';
-function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
-function suiviFile(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_FILE)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
-function suiviEcrireCopie(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
+// Copie et file propres à chaque compte (05/12/2026, Codex AG-076) : deux conseillers sur un même appareil ne voient pas la copie
+// de l'autre et n'envoient pas ses opérations en attente. Identité = personne connectée (gs_moi), sans casse ni espaces de bord.
+function suiviCle(base){let m='';try{m=String((window.authToken&&window.authToken.getMoi&&window.authToken.getMoi())||'').trim().toLowerCase();}catch(_){}return base+':'+m;}
+function suiviLire(){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_LOCALE))||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
+function suiviFile(){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_FILE))||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+function suiviEcrireCopie(d){try{localStorage.setItem(suiviCle(SUIVI_CLE_LOCALE),JSON.stringify(d));return true;}catch(_){return false;}}
 let suiviEnCours=null;
-function suiviEcrireFile(f){try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(f));return true;}catch(_){return false;}}
+function suiviEcrireFile(f){try{localStorage.setItem(suiviCle(SUIVI_CLE_FILE),JSON.stringify(f));return true;}catch(_){return false;}}
 // Envoie la file au serveur, par paquets ; s'arrête au premier échec (réessayé au prochain chargement ou à la prochaine écriture).
 // Chaque opération porte un identifiant (k) : une opération acquittée est retirée de la file COURANTE par son identifiant, pas par sa
 // position, et un verrou entre onglets (Web Locks) empêche deux onglets d'envoyer la même opération (Codex, AG-076, 05/12/2026).
@@ -2767,18 +2770,32 @@ function suiviEcrire(d){
   if(ops.length){const marque=ops.map(o=>({...o,k:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));if(!suiviEcrireFile(suiviFile().concat(marque)))return false;suiviVider().then(()=>{try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}});}
   return true;
 }
-// Chargement : rejoue la file, reprend UNE fois la copie du prototype (fiches absentes du serveur), puis lit l'état du serveur.
+// Ancienne copie et ancienne file (clés sans compte) : le premier compte qui charge récupère les opérations en attente (rejouables,
+// idempotentes) et la copie, puis les clés sont retirées ; un second compte du même appareil n'y touche pas.
+function suiviAncien(){
+  try{
+    const copie=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null');
+    const file=JSON.parse(localStorage.getItem(SUIVI_CLE_FILE)||'[]');
+    if(!copie&&!(Array.isArray(file)&&file.length))return null;
+    if(Array.isArray(file)&&file.length){if(!suiviEcrireFile(suiviFile().concat(file)))return null;}
+    localStorage.removeItem(SUIVI_CLE_FILE);
+    localStorage.removeItem(SUIVI_CLE_LOCALE);
+    return copie&&Array.isArray(copie.fiches)?{fiches:copie.fiches,rattachements:Array.isArray(copie.rattachements)?copie.rattachements:[]}:null;
+  }catch(_){return null;}
+}
+// Chargement : rejoue la file, reprend UNE fois l'ancienne copie du navigateur (fiches absentes du serveur), puis lit l'état du serveur.
 async function suiviCharger(){
   try{
+    const ancienne=suiviAncien();
     await suiviVider();
     if(suiviFile().length)return suiviLire();
     const r=await window.apiFetch('getCollegues',{});
     if(!(r&&r.ok&&Array.isArray(r.fiches)))return null;
     const srv={fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]};
     let repris=false;try{repris=!!localStorage.getItem(SUIVI_CLE_REPRISE);}catch(_){}
-    if(!repris){
+    if(!repris&&ancienne){
       // Reprise = AJOUTS seulement : une fiche ou un passage dont l'identifiant existe déjà au serveur n'est jamais remplacé par la copie (Codex, AG-076).
-      const reprise=suiviDiff(srv,suiviLire()).filter(o=>(o.op==='fiche'&&!srv.fiches.some(f=>f.id===o.fiche.id))||(o.op==='rattachement'&&!srv.rattachements.some(r=>r.id===o.r.id))).map(o=>({...o,k:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));
+      const reprise=suiviDiff(srv,ancienne).filter(o=>(o.op==='fiche'&&!srv.fiches.some(f=>f.id===o.fiche.id))||(o.op==='rattachement'&&!srv.rattachements.some(r=>r.id===o.r.id))).map(o=>({...o,k:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));
       try{localStorage.setItem(SUIVI_CLE_REPRISE,'1');}catch(_){}
       if(reprise.length){suiviEcrireFile(suiviFile().concat(reprise));await suiviVider();return suiviLire();}
     }
@@ -2842,7 +2859,7 @@ function SuiviCollegues({atelier}){
   const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
   const badge=(t,c,b)=>CE('span',{style:{fontSize:10,fontWeight:800,color:c,background:b,borderRadius:6,padding:'1px 6px',marginLeft:6}},t);
   return CE('div',null,
-    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe (serveur).'),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Aucune donnée de santé ni appréciation sur la personne, même dans « Suite à donner ».'),
     CE('h4',{style:{margin:'4px 0 6px',fontSize:14}},'Collègues rattachés à cet atelier ('+ici.length+')'),
     ici.length===0&&CE('p',{style:{fontSize:13,color:'#718096',margin:'0 0 10px'}},'Aucun pour l\'instant.'),
     ici.map(r=>{const f=ficheDe(r.ficheId),autres=autresAteliers(r.ficheId);return CE('div',{key:r.id,'data-rattache':r.ficheId,style:{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 10px',marginBottom:6}},
@@ -2964,7 +2981,7 @@ function VueCollegues({entries}){
     CE('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:6}},
       CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
       resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
-    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Aucune donnée de santé ni appréciation sur la personne, même dans « Suite à donner ». Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'),
     resume.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant.'),
     resume.length>0&&CE('div',null,
       CE('div',{style:{display:'flex',gap:12,flexWrap:'wrap',fontSize:13,marginBottom:8}},
@@ -2981,13 +2998,13 @@ function VueCollegues({entries}){
           CE('span',{style:{marginLeft:'auto',fontSize:11,fontWeight:700,color:'#1e40af',background:'#dbeafe',borderRadius:6,padding:'1px 6px'}},f.nbAteliers+' atelier'+(f.nbAteliers>1?'s':'')),
           f.suites.length>0&&CE('span',{style:{fontSize:11,fontWeight:700,color:'#92400e',background:'#fef3c7',borderRadius:6,padding:'1px 6px'}},f.suites.length+' suite'+(f.suites.length>1?'s':'')+' ouverte'+(f.suites.length>1?'s':''))),
         ouverte===f.id&&ident&&CE('div',{style:{padding:'4px 12px 12px'}},
+          CE('div',{style:{display:'flex',gap:8,margin:'2px 0 8px'}},
+            CE('button',{type:'button',style:bouton,onClick:()=>enregistrerFiche(f.id)},'Enregistrer la fiche'),
+            CE('button',{type:'button',style:{...bouton,background:'#fee2e2',color:'#991b1b'},onClick:()=>supprimerFiche(f)},'🗑️ Supprimer la fiche')),
           CE('div',{style:{display:'grid',gridTemplateColumns:'1fr',gap:2}},
             [['nom','Nom'],['prenom','Prénom'],['annee','Année de naissance (facultatif)'],['fonction','Fonction'],['service','Service'],['site','Site']].map(([k,l])=>CE('label',{key:k,style:lib},l,CE('input',{style:{...champ,marginTop:2},value:ident[k]||'',inputMode:k==='annee'?'numeric':undefined,maxLength:k==='annee'?4:undefined,placeholder:k==='annee'?'ex : 1975':undefined,list:['fonction','service','site'].includes(k)?'suivi-'+k:undefined,autoComplete:'off','aria-label':l.replace(' (facultatif)','')+' de la fiche',onChange:e=>setIdent(v=>({...v,[k]:e.target.value}))}))),
             ['fonction','service','site'].map(k=>CE('datalist',{key:k,id:'suivi-'+k},suiviValeursConnues(data.fiches,k).map(v=>CE('option',{key:v,value:v}))))),
           raison&&CE('p',{role:'alert',style:{color:'#c53030',fontSize:12,margin:'6px 0 0'}},raison),
-          CE('div',{style:{display:'flex',gap:8,marginTop:8}},
-            CE('button',{type:'button',style:bouton,onClick:()=>enregistrerFiche(f.id)},'Enregistrer la fiche'),
-            CE('button',{type:'button',style:{...bouton,background:'#fee2e2',color:'#991b1b'},onClick:()=>supprimerFiche(f)},'🗑️ Supprimer la fiche')),
           CE('h4',{style:{margin:'14px 0 6px',fontSize:13}},'Ateliers rattachés ('+f.nbAteliers+')'),
           f.nbAteliers===0&&CE('p',{style:{fontSize:12,color:'#718096',margin:0}},'Aucun atelier : la fiche reste utilisable pour un prochain atelier.'),
           data.rattachements.filter(r=>r.ficheId===f.id).sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>{const a=atelier(r.atelierId);return CE('div',{key:r.id,'data-rattachement':r.id,style:{borderTop:'1px solid #edf2f7',padding:'7px 0'}},

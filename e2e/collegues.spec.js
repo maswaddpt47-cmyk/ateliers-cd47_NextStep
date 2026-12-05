@@ -64,7 +64,9 @@ async function connecter(page, baseURL, pageHtml = 'index.html') {
 }
 
 
-const CLE = 'suivi_collegues_proto_v1';
+const CLE_ANCIENNE = 'suivi_collegues_proto_v1';   // avant la séparation par compte (05/12/2026)
+const CLE = CLE_ANCIENNE + ':alice martin';   // copie du compte connecté par les tests
+const CLE_FILE = 'suivi_collegues_file_v1:alice martin';
 const DEJA = { fiches: [{ id: 'sf_zoe', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen', cree: '2026-11-10' }],
   rattachements: [{ id: 'sr_1', ficheId: 'sf_zoe', atelierId: 'e0', date: '2026-11-10', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' }] };
 
@@ -119,7 +121,7 @@ test('Volet — Collègues : un collègue déjà suivi est retrouvé avec sa sui
 test('Volet — Collègues : outils précochés d\'après le thème, un seul choix pour le groupe, suite saisie par collègue', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page, { entree: { ...ENTREE, thematique: 'Teams et messagerie' } });
-  await page.addInitScript(() => { try { localStorage.removeItem('suivi_collegues_proto_v1'); } catch (_) {} });
+  await page.addInitScript(() => { try { localStorage.removeItem('suivi_collegues_proto_v1:alice martin'); } catch (_) {} });
   await connecter(page, baseURL);
   await page.getByText('Teams et messagerie').first().click();
   const volet = page.locator('.side-panel.open');
@@ -135,7 +137,7 @@ test('Volet — Collègues : outils précochés d\'après le thème, un seul cho
   await expect(volet.getByText(/Outils : Mail pro, Teams \/ visio, Intranet|Outils : Teams \/ visio, Mail pro, Intranet|Outils : .*Intranet/)).toBeVisible();
   await volet.getByLabel('Suite à donner pour DU TEST').fill('revoir la messagerie');
   await volet.getByLabel('Suite à donner pour DU TEST').blur();
-  const stock = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1')));
+  const stock = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1:alice martin')));
   expect(stock.rattachements[0].suite).toBe('revoir la messagerie');
   expect(errs).toEqual([]);
 });
@@ -149,8 +151,8 @@ const DONNEES = {
     { id: 'sr_1', ficheId: 'sf_zoe', atelierId: 'e1', date: '2026-12-01', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' },
     { id: 'sr_2', ficheId: 'sf_zoe', atelierId: 'e0', date: '2026-11-10', outils: [], nature: 'Prise en main', minutes: 5, resolu: 'Oui', suite: '' },
     { id: 'sr_3', ficheId: 'sf_bob', atelierId: 'e0', date: '2026-11-10', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' }] };
-async function ouvrirPage(page, baseURL, initial = DONNEES) {
-  await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
+async function ouvrirPage(page, baseURL, initial = DONNEES, cleInit = CLE) {
+  await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [cleInit, initial]);
   await connecter(page, baseURL);
   await page.getByRole('button', { name: /Collègues/ }).first().click();
 }
@@ -193,7 +195,7 @@ test('Serveur — la reprise de la copie du navigateur n\'ajoute que les fiches 
   const srv = { fiches: [{ ...DONNEES.fiches[1], service: 'Récent' }], rattachements: [] };
   const etat = await serveur(page, { collegues: srv });
   // copie locale ancienne : même fiche (autre service) + une fiche que le serveur ne connaît pas
-  await ouvrirPage(page, baseURL, { fiches: [{ ...DONNEES.fiches[1], service: 'Ancien' }, { ...DONNEES.fiches[0] }], rattachements: [] });
+  await ouvrirPage(page, baseURL, { fiches: [{ ...DONNEES.fiches[1], service: 'Ancien' }, { ...DONNEES.fiches[0] }], rattachements: [] }, CLE_ANCIENNE);   // clé sans compte, d'avant la séparation
   await expect.poll(() => etat.ops.length).toBe(1);
   expect(etat.ops[0].op).toBe('fiche'); expect(etat.ops[0].fiche.id).toBe('sf_zoe');
   expect(etat.srv.fiches.find(f => f.id === 'sf_bob').service).toBe('Récent');   // jamais remplacée par l'ancienne copie
@@ -211,7 +213,7 @@ test('Serveur — panne : l\'écriture reste en file, la copie locale est à jou
   await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
   await expect(page.getByText(/enregistrement serveur différé/)).toBeVisible();
   expect((await lire(page)).fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');   // la copie locale est à jour
-  const file = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1')));
+  const file = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1:alice martin')));
   expect(file.length).toBe(1);
   expect(etat.srv.fiches.find(f => f.id === 'sf_bob').site).toBe('');   // le serveur n'a rien reçu
   // la panne dure : au rechargement, la copie locale non envoyée n'est pas écrasée par l'état (ancien) du serveur
@@ -220,12 +222,12 @@ test('Serveur — panne : l\'écriture reste en file, la copie locale est à jou
   await page.waitForTimeout(1200);   // laisse au chargement le temps de lire le serveur, s'il le faisait (sa réponse, ancienne, écraserait la copie)
   await expect(page.locator('[data-fiche="sf_bob"]')).toBeVisible();
   expect((await lire(page)).fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');
-  expect((await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1')))).length).toBe(1);
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1:alice martin')))).length).toBe(1);
   etat.panne = false;   // le serveur revient : la file est rejouée au prochain chargement de l'écran
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByRole('button', { name: /Collègues/ }).first().click();
   await expect.poll(() => etat.srv.fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1')))).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1:alice martin')))).toEqual([]);
   expect(errs).toEqual([]);
 });
 
@@ -519,5 +521,41 @@ test('Serveur — Corbeille : une fiche supprimée se restaure aussi depuis l\'o
   expect(etat.restaurations).toEqual(['sf_zoe']);
   await page.getByRole('button', { name: /Collègues/ }).first().click();
   await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  expect(errs).toEqual([]);
+});
+
+test('Compte — la copie et la file sont propres à chaque compte ; l\'ancienne copie est reprise puis retirée', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const etat = await serveur(page, { collegues: { fiches: [], rattachements: [] } });
+  // copie d'un AUTRE compte sur le même appareil, et ancienne file sans compte avec une opération en attente
+  const autre = { fiches: [{ id: 'sf_autre', nom: 'Autre', prenom: 'Compte', fonction: '', service: '', site: '', cree: '2026-12-01' }], rattachements: [] };
+  const opEnAttente = { op: 'fiche', k: 'ancienne1', fiche: { id: 'sf_attente', nom: 'Enattente', prenom: 'Zoé', annee: '', fonction: '', service: '', site: '', cree: '2026-12-02' } };
+  await page.addInitScript(([a, o]) => { try { if (!sessionStorage.getItem('init-suivi')) {
+    localStorage.setItem('suivi_collegues_proto_v1:bruno durand', JSON.stringify(a));
+    localStorage.setItem('suivi_collegues_file_v1', JSON.stringify([o]));
+    sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [autre, opEnAttente]);
+  await connecter(page, baseURL);
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+  await expect(page.locator('[data-fiche="sf_attente"]')).toHaveCount(1);   // l'opération de l'ancienne file est partie au serveur
+  await expect(page.locator('[data-fiche="sf_autre"]')).toHaveCount(0);     // la copie de Bruno n'est pas celle d'Alice
+  expect(etat.ops.map(o => o.fiche && o.fiche.id)).toEqual(['sf_attente']);
+  const cles = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('suivi_collegues')).sort());
+  expect(cles).toEqual(['suivi_collegues_file_v1:alice martin', 'suivi_collegues_proto_v1:alice martin', 'suivi_collegues_proto_v1:bruno durand']);   // anciennes clés retirées
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1:bruno durand')))).fiches.map(f => f.id)).toEqual(['sf_autre']);   // copie de Bruno intacte
+  expect(errs).toEqual([]);
+});
+
+test('Page Collègues : consigne « pas de donnée de santé » affichée, boutons Enregistrer et Supprimer au-dessus des champs', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  await expect(page.getByText(/Aucune donnée de santé ni appréciation/)).toBeVisible();
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  const haut = async loc => (await loc.boundingBox()).y;
+  const supprimer = await haut(zoe.getByRole('button', { name: /Supprimer la fiche/ }));
+  const enregistrer = await haut(zoe.getByRole('button', { name: 'Enregistrer la fiche' }));
+  const champNom = await haut(zoe.getByLabel('Nom de la fiche').or(zoe.getByLabel('Nom', { exact: true })).first());
+  expect(supprimer).toBeLessThan(champNom); expect(enregistrer).toBeLessThan(champNom);
   expect(errs).toEqual([]);
 });
