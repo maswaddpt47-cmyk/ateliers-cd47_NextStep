@@ -7,7 +7,7 @@ const STRUCTURES = ['France Services Santé', 'Mission locale'];
 
 async function serveur(page, { role = 'user', entree = ENTREE, collegues = null, panne = false } = {}) {
   // collegues : état du serveur (fiches, rattachements) ; null = ancienne API sans suivi (réponse vide, la copie du navigateur sert)
-  const etat = { ecritures: [], listes: [], ops: [], lectures: 0, srv: collegues, panne };
+  const etat = { ecritures: [], listes: [], ops: [], lectures: 0, srv: collegues, panne, refusRestauration: null, restaurations: [] };
   await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
     const q = new URLSearchParams(route.request().postData() || ''); const url = route.request().url();
     const action = q.get('action') || new URL(url).searchParams.get('action');
@@ -17,7 +17,7 @@ async function serveur(page, { role = 'user', entree = ENTREE, collegues = null,
     else if (action === 'getAll') r = { ok: true, years: [2026], entries: [entree], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand', 'Claire Petit'], publics: ['Séniors'], materiels: [], structures: STRUCTURES }, visibility: { saisie: true, historique: true, dashboard: true, carte: true, bingo: true, calendrier: true, agenda: true, roadmap: true, gestion_ordi: true }, conseiller_colors: {}, conseillers_inactifs: [], stockOrdinateurs: 10, materielsCaches: [], tickets: { nouveaux: 0, derniere_reponse: '' } };
     else if (action === 'saveEntry') { const e = JSON.parse(q.get('entry') || '{}'); etat.ecritures.push(e); r = { ok: true, _id: e._id }; }
     else if (action === 'saveLists') { etat.listes.push(JSON.parse(q.get('lists') || '{}')); }
-    else if (action === 'getCollegues' && etat.srv && ++etat.lectures) r = { ok: true, fiches: etat.srv.fiches, rattachements: etat.srv.rattachements };
+    else if (action === 'getCollegues' && etat.srv && ++etat.lectures) r = { ok: true, fiches: etat.srv.fiches, rattachements: etat.srv.rattachements, corbeille: etat.srv.corbeille || [] };
     else if (action === 'ecrireCollegues') {
       if (etat.panne) { await route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"Panne simulée"}' }); return; }
       const ops = JSON.parse(q.get('ops') || '[]'); etat.ops.push(...ops);
@@ -25,10 +25,20 @@ async function serveur(page, { role = 'user', entree = ENTREE, collegues = null,
         ops.forEach(o => {
           if (o.op === 'fiche') etat.srv.fiches = etat.srv.fiches.filter(f => f.id !== o.fiche.id).concat([o.fiche]);
           else if (o.op === 'rattachement') etat.srv.rattachements = etat.srv.rattachements.filter(x => x.id !== o.r.id).concat([o.r]);
-          else if (o.op === 'supprimerFiche') { etat.srv.fiches = etat.srv.fiches.filter(f => f.id !== o.id); etat.srv.rattachements = etat.srv.rattachements.filter(x => x.ficheId !== o.id); }
+          else if (o.op === 'supprimerFiche') { const f = etat.srv.fiches.find(x => x.id === o.id); if (f) { etat.srv.corbeille = (etat.srv.corbeille || []).concat([{ id: f.id, nom: f.nom, prenom: f.prenom, annee: f.annee || '', nbPassages: etat.srv.rattachements.filter(x => x.ficheId === o.id).length, supprimeLe: '2026-12-05 10:00:00', supprimePar: 'Alice Martin', _passages: etat.srv.rattachements.filter(x => x.ficheId === o.id), _fiche: f }]); } etat.srv.fiches = etat.srv.fiches.filter(f => f.id !== o.id); etat.srv.rattachements = etat.srv.rattachements.filter(x => x.ficheId !== o.id); }
           else if (o.op === 'retirer') etat.srv.rattachements = etat.srv.rattachements.filter(x => x.id !== o.id);
         });
-        r = { ok: true, refus: [], fiches: etat.srv.fiches, rattachements: etat.srv.rattachements };
+        r = { ok: true, refus: [], fiches: etat.srv.fiches, rattachements: etat.srv.rattachements, corbeille: etat.srv.corbeille || [] };
+      }
+    }
+    else if (action === 'restaurerCollegue' && etat.srv) {
+      etat.restaurations = (etat.restaurations || []).concat([q.get('id')]);
+      const c = (etat.srv.corbeille || []).find(x => x.id === q.get('id'));
+      if (etat.refusRestauration || !c) r = { ok: false, error: etat.refusRestauration || 'Fiche absente de la corbeille (déjà restaurée ou purgée)' };
+      else {
+        etat.srv.fiches = etat.srv.fiches.concat([c._fiche]); etat.srv.rattachements = etat.srv.rattachements.concat(c._passages);
+        etat.srv.corbeille = etat.srv.corbeille.filter(x => x.id !== c.id);
+        r = { ok: true, passagesPerdus: etat.passagesPerdus || 0, fiches: etat.srv.fiches, rattachements: etat.srv.rattachements, corbeille: etat.srv.corbeille };
       }
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
@@ -298,7 +308,7 @@ test('Page Collègues : retirer un rattachement et supprimer une fiche demandent
   await zoe.getByRole('button', { name: /Retirer le rattachement du 2026-11-10/ }).click();
   expect((await lire(page)).rattachements.map(r => r.id).sort()).toEqual(['sr_1', 'sr_3']);
   await zoe.getByRole('button', { name: /Supprimer la fiche/ }).click();
-  expect(messages.some(m => /Supprimer la fiche de Zoé Fictive/.test(m) && /définitive/.test(m))).toBe(true);
+  expect(messages.some(m => /Supprimer la fiche de Zoé Fictive/.test(m) && /30 jours/.test(m) && !/définitive/.test(m))).toBe(true);
   const stock = await lire(page);
   expect(stock.fiches.map(f => f.id)).toEqual(['sf_bob']);
   expect(stock.rattachements.map(r => r.id)).toEqual(['sr_3']);   // les rattachements de la fiche supprimée partent avec elle
@@ -422,5 +432,54 @@ test('Dashboard — onglet Collègues : un atelier déplacé est compté dans so
   await choix.selectOption('2026-12');
   const texte = await page.locator('body').innerText();
   const i = texte.indexOf('Passages'); expect(texte.slice(Math.max(0, i - 12), i).trim()).toMatch(/1$/);
+  expect(errs).toEqual([]);
+});
+
+test('Serveur — Corbeille : une fiche supprimée reste 30 jours, se restaure avec ses rattachements, un refus du serveur est dit', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  page.on('dialog', d => d.accept());
+  const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)) } });
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  await expect(page.locator('[data-corbeille]')).toHaveCount(0);   // rien de supprimé : pas de section
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  await zoe.getByRole('button', { name: /Supprimer la fiche/ }).click();
+  await expect(page.locator('[data-fiche]')).toHaveCount(1);
+  const ligne = page.locator('[data-corbeille-fiche="sf_zoe"]');
+  await expect(ligne).toContainText('Zoé Fictive');
+  await expect(ligne).toContainText('2 rattachements');
+  await expect(ligne).toContainText('par Alice Martin');
+  // refus du serveur : la raison est affichée, la fiche reste en Corbeille
+  etat.refusRestauration = 'Une autre fiche porte déjà ce nom et ce prénom';
+  await ligne.getByRole('button', { name: /Restaurer/ }).click();
+  await expect(page.getByText('Une autre fiche porte déjà ce nom et ce prénom')).toBeVisible();
+  await expect(page.locator('[data-fiche]')).toHaveCount(1);
+  await expect(ligne).toHaveCount(1);
+  // restauration réussie : fiche et rattachements reviennent, la section disparaît
+  etat.refusRestauration = null;
+  await ligne.getByRole('button', { name: /Restaurer/ }).click();
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  await expect(page.locator('[data-corbeille]')).toHaveCount(0);
+  expect(etat.restaurations).toEqual(['sf_zoe', 'sf_zoe']);
+  expect((await lire(page)).rattachements.filter(r => r.ficheId === 'sf_zoe').length).toBe(2);
+  expect(errs).toEqual([]);
+});
+
+test('Serveur — Corbeille : pas de restauration tant que des modifications attendent leur envoi', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  page.on('dialog', d => d.accept());
+  const ancienne = { id: 'sf_ancienne', nom: 'Ancienne', prenom: 'Léa', fonction: '', service: '', site: '', cree: '2026-11-01' };
+  const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)),
+    corbeille: [{ id: 'sf_ancienne', nom: 'Ancienne', prenom: 'Léa', annee: '', nbPassages: 0, supprimeLe: '2026-12-01 09:00:00', supprimePar: 'Bruno Durand', _fiche: ancienne, _passages: [] }] } });
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  await expect(page.locator('[data-corbeille-fiche="sf_ancienne"]')).toHaveCount(1);
+  etat.panne = true;   // le serveur refuse les écritures : la suppression reste en file
+  const bob = page.locator('[data-fiche="sf_bob"]');
+  await bob.getByRole('button').first().click();
+  await bob.getByRole('button', { name: /Supprimer la fiche/ }).click();
+  await page.locator('[data-corbeille-fiche="sf_ancienne"]').getByRole('button', { name: /Restaurer/ }).click();
+  await expect(page.getByText(/attendent encore leur envoi/)).toBeVisible();
+  expect(etat.restaurations).toEqual([]);   // rien n'est parti : une suppression en attente ne doit pas passer après une restauration
   expect(errs).toEqual([]);
 });

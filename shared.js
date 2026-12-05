@@ -715,7 +715,7 @@ const GAS_ACTIONS_ECRITURE = new Set([
   // Liens Partage47 (AG-065) : rejouable côté serveur (déjà présent / déjà retiré), jamais doublé en vol.
   'lienAtelier',
   // Suivi des collègues (AG-076) : opérations rejouables (id client), jamais doublées en vol.
-  'ecrireCollegues',
+  'ecrireCollegues','restaurerCollegue',
   // Mémoire « déjà lu » (AG-066) : rejouable (ne diminue jamais), mais jamais doublée en vol.
   'marquerLu'
 ]);
@@ -2732,7 +2732,7 @@ function lireLienRappel(){
 // rejoue ce qui n'a pas pu partir ; le serveur répond par l'état complet, qui devient la référence.
 const SUIVI_CLE_LOCALE='suivi_collegues_proto_v1';   // clé gardée : la copie du prototype sert de reprise (une seule fois)
 const SUIVI_CLE_FILE='suivi_collegues_file_v1', SUIVI_CLE_REPRISE='suivi_collegues_repris_v1';
-function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[]};}catch(_){return{fiches:[],rattachements:[]};}}
+function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCALE)||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
 function suiviFile(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_FILE)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
 function suiviEcrireCopie(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
 let suiviEnCours=null;
@@ -2750,7 +2750,7 @@ function suiviVider(){
         if(!(r&&r.ok))throw new Error((r&&r.error)||'Enregistrement impossible');
         suiviEcrireFile(suiviFile().filter(o=>!cles.has(o.k)));
         if(r.refus&&r.refus.length&&typeof showToast==='function')showToast('⚠️ Refusé par le serveur : '+r.refus[0].raison,false);
-        if(!suiviFile().length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[]});
+        if(!suiviFile().length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]});
       }
       return true;
     }catch(e){if(typeof showToast==='function')showToast('⚠️ Collègues : enregistrement serveur différé ('+(e&&e.message||'réseau')+'), nouvel essai au prochain chargement',false);return false;}
@@ -2774,7 +2774,7 @@ async function suiviCharger(){
     if(suiviFile().length)return suiviLire();
     const r=await window.apiFetch('getCollegues',{});
     if(!(r&&r.ok&&Array.isArray(r.fiches)))return null;
-    const srv={fiches:r.fiches,rattachements:r.rattachements||[]};
+    const srv={fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]};
     let repris=false;try{repris=!!localStorage.getItem(SUIVI_CLE_REPRISE);}catch(_){}
     if(!repris){
       // Reprise = AJOUTS seulement : une fiche ou un passage dont l'identifiant existe déjà au serveur n'est jamais remplacé par la copie (Codex, AG-076).
@@ -2785,6 +2785,18 @@ async function suiviCharger(){
     suiviEcrireCopie(srv);
     return srv;
   }catch(_){return null;}
+}
+// Restauration d'une fiche de la Corbeille (30 jours) : file d'abord vidée (une suppression en attente ne doit pas passer après),
+// puis une action dédiée ; la réponse du serveur devient la copie locale. Renvoie {ok,message,passagesPerdus}.
+async function suiviRestaurer(id){
+  try{
+    if(!(await suiviVider())&&suiviFile().length)return{ok:false,message:'Des modifications attendent encore leur envoi au serveur : réessaie dans un instant.'};
+    const r=await window.apiFetch('restaurerCollegue',{id});
+    if(!(r&&r.ok))return{ok:false,message:(r&&r.error)||'Restauration impossible'};
+    suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]});
+    try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}
+    return{ok:true,passagesPerdus:r.passagesPerdus||0};
+  }catch(e){return{ok:false,message:'Restauration impossible ('+(e&&e.message||'réseau')+')'};}
 }
 // Données du suivi pour un écran : copie locale tout de suite, état du serveur dès qu'il arrive.
 function useSuiviData(){
@@ -2830,7 +2842,7 @@ function SuiviCollegues({atelier}){
   const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
   const badge=(t,c,b)=>CE('span',{style:{fontSize:10,fontWeight:800,color:c,background:b,borderRadius:6,padding:'1px 6px',marginLeft:6}},t);
   return CE('div',null,
-    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : les fiches restent dans ce navigateur et ne partent pas au serveur. Aucune donnée réelle d\'agent à saisir pour l\'instant.'),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe (serveur).'),
     CE('h4',{style:{margin:'4px 0 6px',fontSize:14}},'Collègues rattachés à cet atelier ('+ici.length+')'),
     ici.length===0&&CE('p',{style:{fontSize:13,color:'#718096',margin:'0 0 10px'}},'Aucun pour l\'instant.'),
     ici.map(r=>{const f=ficheDe(r.ficheId),autres=autresAteliers(r.ficheId);return CE('div',{key:r.id,'data-rattache':r.ficheId,style:{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 10px',marginBottom:6}},
@@ -2916,9 +2928,18 @@ function VueCollegues({entries}){
     if(typeof showToast==='function')showToast('✅ Fiche enregistrée');
   }
   function supprimerFiche(f){
-    if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\nCette action est définitive.'))return;
+    if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\n\nElle reste récupérable 30 jours dans « Récemment supprimées », en bas de cette page.'))return;
     ecrire(suiviSupprimerFiche(data,f.id));setOuverte(null);
-    if(typeof showToast==='function')showToast('🗑️ Fiche supprimée');
+    if(typeof showToast==='function')showToast('🗑️ Fiche supprimée (récupérable 30 jours)');
+  }
+  const corbeille=data.corbeille||[];
+  const[occupe,setOccupe]=React.useState(false);
+  async function restaurer(c){
+    setOccupe(true);
+    const r=await suiviRestaurer(c.id);
+    setOccupe(false);
+    if(!r.ok){if(typeof showToast==='function')showToast('⚠️ '+r.message,false);return;}
+    if(typeof showToast==='function')showToast(r.passagesPerdus?'✅ Fiche restaurée ; '+r.passagesPerdus+' rattachement(s) d\'un atelier supprimé depuis n\'ont pas pu revenir':'✅ Fiche restaurée avec ses rattachements');
   }
   function exporter(){
     try{const blob=new Blob(['﻿'+suiviCsv(data,entries)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='suivi-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -2928,7 +2949,7 @@ function VueCollegues({entries}){
     CE('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:6}},
       CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
       resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
-    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : les fiches restent dans ce navigateur et ne partent pas au serveur. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'),
     resume.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant.'),
     resume.length>0&&CE('div',null,
       CE('div',{style:{display:'flex',gap:12,flexWrap:'wrap',fontSize:13,marginBottom:8}},
@@ -2962,7 +2983,14 @@ function VueCollegues({entries}){
               CE('button',{type:'button','aria-label':'Retirer le rattachement du '+(r.date||''),onClick:()=>{if(window.confirm('Retirer ce rattachement ?'))ecrire(suiviRetirerRattachement(data,r.id));},style:{background:'none',border:'1px solid #cbd5e0',borderRadius:6,cursor:'pointer',fontSize:12,padding:'2px 8px'}},'✕ Retirer')),
             CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+((r.outils||[]).length?r.outils.join(', '):'—')+' · '+r.nature+' · '+(r.minutes||0)+' min individuelles · résolu : '+r.resolu),
             r.suite&&CE('div',{style:{fontSize:12,color:suiviSuiteOuverte(r)?'#92400e':'#4a5568'}},(suiviSuiteOuverte(r)?'Suite ouverte : ':'Suite terminée : ')+r.suite),
-            edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))));
+            edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))),
+    corbeille.length>0&&CE('div',{'data-corbeille':'1',style:{marginTop:16,borderTop:'1px solid #e2e8f0',paddingTop:10}},
+      CE('h3',{style:{margin:'0 0 4px',fontSize:14}},'🗑️ Récemment supprimées ('+corbeille.length+')'),
+      CE('p',{style:{fontSize:11,color:'#718096',margin:'0 0 6px'}},'Une fiche supprimée reste récupérable 30 jours, avec ses rattachements. Passé ce délai, elle disparaît définitivement.'),
+      corbeille.map(c=>CE('div',{key:c.id,'data-corbeille-fiche':c.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',borderTop:'1px solid #edf2f7',padding:'6px 0',fontSize:13}},
+        CE('strong',null,(c.prenom?c.prenom+' ':'')+c.nom+(c.annee?' ('+c.annee+')':'')),
+        CE('span',{style:{fontSize:11,color:'#718096',flex:1}},c.nbPassages+' rattachement'+(c.nbPassages>1?'s':'')+' · supprimée le '+fmtDate(String(c.supprimeLe||'').slice(0,10))+(c.supprimePar?' par '+c.supprimePar:'')),
+        CE('button',{type:'button',disabled:!!occupe,style:{...bouton,background:'#e2e8f0',color:'#2d3748',opacity:occupe?0.6:1},onClick:()=>restaurer(c)},'↩️ Restaurer')))));
 }
 // Onglet « 👥 Collègues » du Dashboard (prototype) : statistiques des fiches, règles de calcul validées le 04/12/2026.
 function VueStatsCollegues({entries}){
@@ -2983,7 +3011,7 @@ function VueStatsCollegues({entries}){
       CE('tbody',null,lignes.map(g=>CE('tr',{key:g.cle,style:{borderTop:'1px solid #edf2f7'}},CE('td',{style:{padding:'4px 6px',fontWeight:600}},g.cle),CE('td',{style:{padding:'4px 6px',textAlign:'right'}},g.passages),colCollegues&&CE('td',{style:{padding:'4px 6px',textAlign:'right'}},g.collegues))))));
   const r=st.resolution;
   return CE('div',null,
-    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Prototype : calculé à partir des fiches de ce navigateur (aucun envoi au serveur).'),
+    CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Calculé à partir des fiches partagées de l\'équipe.'),
     data.fiches.length===0?CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant. Pour en ajouter : Historique, ouvrir un atelier, onglet « 👥 Collègues ».'):CE('div',null,
       CE('label',{style:{fontSize:13,fontWeight:700,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 10px'}},'Période',
         CE('select',{'aria-label':'Période des statistiques collègues',style:{padding:'6px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13},value:choix,onChange:e=>setChoix(e.target.value)},
