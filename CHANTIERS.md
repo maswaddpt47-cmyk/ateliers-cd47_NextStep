@@ -1,16 +1,17 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
-**État au 05/12/2026, 11:00 (Paris) — suivi des collègues.** En production : NextStep `3a2b4d2`
-(pages ✅ ; `74bc9c0` avait échoué à cause d'un lien `node_modules` versionné par erreur, retiré) et
-NEWGEN `a7c24d9`. Code serveur du bilan (`--chiffres`) et inscrits alignés sur les présents déployés avec
-NEWGEN. Au bac à sable NextStep (`sandbox` `a6f519c`) : année de naissance facultative (homonymes),
-valeurs suggérées Service/Site/Fonction (AG-075), pas encore portés dans NEWGEN. Blocs AG-075 et AG-076
-(écriture au serveur) publiés, réponse de Codex attendue. **Décisions en attente de l'utilisateur
-(AG-076)** : qui voit/modifie quelles fiches, durée de conservation et purge, accord du DPD et des
-Archives avant données réelles. Annonce « Nouveautés » : texte prêt, publication après la démo du
-08/12/2026 (accord explicite de l'utilisateur requis). Comparaison automatique du bilan 2026-11 lancée
-le 05/12 (résultat à lire dans ateliers-backups). Piège : ne jamais `git add -A` dans un worktree où
-`node_modules` est un lien symbolique.
+**État au 05/12/2026, 19:31 (Paris) — suivi des collègues.** En production : fiches stockées dans le navigateur
+(NextStep `3a2b4d2`, NEWGEN `a7c24d9`). **Au bac à sable, essai en cours** : écriture au serveur (AG-076, tables
+`collegues`, `collegues_passages`, `collegues_corbeille`), année de naissance, valeurs suggérées (AG-075), Corbeille des
+fiches 30 jours — NextStep `sandbox` `c183737`, NEWGEN `sandbox` `291a341` (déploiement vert ; non rouvert depuis ce poste).
+Décisions de l'utilisateur (05/12) : tout conseiller voit et modifie toutes les fiches, comme les ateliers ; conservation
+12 mois ; pas d'attente du DPD ; Corbeille oui, interrupteur Admin non. **Restent** : essai de l'utilisateur (deux
+navigateurs), « go production » (fusionner le serveur de la branche `ccr-2eb26db7-ssnvew` dans NEWGEN `main`, puis NextStep
+`sandbox` → `main`), report dans le client NEWGEN de l'année, des suggestions, de la synchro serveur et de la Corbeille
+(`scripts/parite.js`), inscription au registre RGPD des tables `collegues*`, séparation de la copie locale par compte
+(Codex), règle des homonymes sans année dans un collage. Annonce « Nouveautés » : après la démo du 08/12/2026, accord
+explicite sur le texte requis. Aucun chiffre du suivi dans le bilan mensuel avant l'audit de la règle 33. Piège : ne jamais
+`git add -A` dans un worktree où `node_modules` est un lien symbolique.
 
 État au **29/11/2026** — Garde-fou cache-busting, base `main` `1032c44`. Le contrôle découvre les
 références locales `?v=` dans les balises script/link des pages HTML à la racine, dont `ts.html`. Il
