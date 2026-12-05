@@ -477,18 +477,50 @@ function nomPrenom(texte) {
 // Rapproche les lignes collées des fiches connues. statut : 'existant' (fiche retrouvée), 'nouveau', 'doublon' (déjà plus haut
 // dans la liste), 'incomplet' (pas de nom). memeNom : une fiche de même nom existe avec un autre prénom (homonyme possible).
 function rapprocherCollegues(lignes, fiches) {
-  const connues = new Map(), parNom = new Map();
-  (fiches || []).forEach(f => { connues.set(cleCollegue(f), f); const n = normCollegue(f.nom); parNom.set(n, (parNom.get(n) || 0) + 1); });
+  const parNom = new Map();
+  (fiches || []).forEach(f => { const n = normCollegue(f.nom); parNom.set(n, (parNom.get(n) || 0) + 1); });
   const vues = new Set();
   return (lignes || []).map(l => {
     const cle = cleCollegue(l);
     if (!normCollegue(l.nom)) return { ...l, statut: 'incomplet', ficheId: null, memeNom: false };
     if (vues.has(cle)) return { ...l, statut: 'doublon', ficheId: null, memeNom: false };
     vues.add(cle);
-    const f = connues.get(cle);
-    if (f) return { ...l, statut: 'existant', ficheId: f.id, memeNom: false };
+    // Même nom et même prénom : plusieurs fiches possibles si leurs années de naissance diffèrent (homonymes).
+    const candidates = (fiches || []).filter(f => cleCollegue(f) === cle);
+    if (candidates.length === 1) return { ...l, statut: 'existant', ficheId: candidates[0].id, memeNom: false };
+    if (candidates.length > 1) return { ...l, statut: 'homonyme', ficheId: null, memeNom: false };
     return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
   });
+}
+// Année de naissance facultative : 4 chiffres, de 1940 à l'année en cours. '' = non renseignée.
+function anneeNaissanceValide(v, anneeCourante) {
+  const t = String(v == null ? '' : v).trim();
+  if (t === '') return true;
+  return /^\d{4}$/.test(t) && +t >= 1940 && +t <= (anneeCourante || new Date().getFullYear());
+}
+// Même nom et même prénom, et les années ne s'excluent pas : deux fiches sont en conflit sauf si les deux années sont connues et différentes.
+function suiviMemeIdentite(a, b) {
+  if (cleCollegue(a) !== cleCollegue(b)) return false;
+  const x = String(a.annee || '').trim(), y = String(b.annee || '').trim();
+  return !(x && y && x !== y);
+}
+// Valeurs déjà utilisées pour un champ (service, site, fonction), sans accent ni casse, la graphie la plus fréquente d'abord.
+function suiviValeursConnues(fiches, champ) {
+  const m = new Map();
+  (fiches || []).forEach(f => {
+    const v = String(f[champ] == null ? '' : f[champ]).trim(), k = normCollegue(v);
+    if (!k) return;
+    const e = m.get(k) || { n: new Map(), total: 0 };
+    e.n.set(v, (e.n.get(v) || 0) + 1); e.total++; m.set(k, e);
+  });
+  return [...m.values()].sort((a, b) => b.total - a.total).map(e => [...e.n.entries()].sort((a, b) => b[1] - a[1])[0][0]).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+// Ramène une valeur saisie à la graphie déjà connue quand seuls l'accent ou la casse changent (« rh » → « RH »).
+function suiviCanon(fiches, champ, valeur) {
+  const v = String(valeur == null ? '' : valeur).trim(), k = normCollegue(v);
+  if (!k) return v;
+  const connue = suiviValeursConnues(fiches, champ).find(x => normCollegue(x) === k);
+  return connue || v;
 }
 // Texte d'un fichier importé (octets) : UTF-8 (avec ou sans BOM), sinon Windows-1252 (export Excel français).
 function decoderFichierListe(octets) {
@@ -560,8 +592,8 @@ function suiviRetirerRattachement(d, id) { return { ...d, rattachements: d.ratta
 function suiviRaisonRefusFiche(d, id, champs) {
   const cible = { ...(d.fiches.find(f => f.id === id) || {}), ...champs };
   if (!normCollegue(cible.nom)) return 'Le nom est obligatoire.';
-  const cle = cleCollegue(cible);
-  return d.fiches.some(f => f.id !== id && cleCollegue(f) === cle) ? 'Une autre fiche porte déjà ce nom et ce prénom.' : '';
+  if (!anneeNaissanceValide(cible.annee)) return 'L\'année de naissance compte 4 chiffres (1940 à l\'année en cours), ou reste vide.';
+  return d.fiches.some(f => f.id !== id && suiviMemeIdentite(f, cible)) ? 'Une autre fiche porte déjà ce nom et ce prénom : pour deux homonymes, renseigne l\'année de naissance des deux.' : '';
 }
 // Une ligne par fiche : nombre d'ateliers rattachés et suites ouvertes, triées par nom.
 function suiviResume(d) {
@@ -1452,6 +1484,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, suiviMemeIdentite, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }

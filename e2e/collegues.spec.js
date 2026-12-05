@@ -147,6 +147,40 @@ test('Page Collègues : vue d\'ensemble, recherche, suites ouvertes comptées', 
   expect(errs).toEqual([]);
 });
 
+test('Page Collègues : année de naissance (homonymes) et graphies suggérées pour le service', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  const bob = page.locator('[data-fiche="sf_bob"]');
+  await bob.getByRole('button').first().click();
+  // la liste de suggestions reprend les services déjà saisis
+  await expect(page.locator('datalist#suivi-service option[value="Social"]')).toHaveCount(1);
+  // le service saisi à la main est ramené à la graphie connue (casse et accents ignorés)
+  await bob.getByLabel('Service de la fiche').fill('social');
+  await bob.getByLabel('Année de naissance de la fiche').fill('19');
+  await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  await expect(bob.getByRole('alert')).toContainText('4 chiffres');
+  await bob.getByLabel('Année de naissance de la fiche').fill('1975');
+  await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  const f = (await lire(page)).fiches.find(x => x.id === 'sf_bob');
+  expect([f.service, f.annee]).toEqual(['Social', '1975']);
+  // un homonyme exact : refusé sans année, accepté avec une autre année que celle de l'autre fiche
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  await zoe.getByLabel('Année de naissance de la fiche').fill('1980');
+  await zoe.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  await bob.getByRole('button').first().click();
+  await bob.getByLabel('Nom de la fiche', { exact: true }).fill('Fictive');
+  await bob.getByLabel('Prénom de la fiche').fill('Zoé');
+  await bob.getByLabel('Année de naissance de la fiche').fill('');
+  await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  await expect(bob.getByRole('alert')).toContainText('année de naissance');
+  await bob.getByLabel('Année de naissance de la fiche').fill('1975');
+  await bob.getByRole('button', { name: 'Enregistrer la fiche' }).click();
+  expect((await lire(page)).fiches.filter(x => x.nom === 'Fictive' && x.prenom === 'Zoé').map(x => x.annee).sort()).toEqual(['1975', '1980']);
+  expect(errs).toEqual([]);
+});
+
 test('Page Collègues : modifier l\'identité, refus d\'un doublon avec sa raison, modifier un rattachement', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
