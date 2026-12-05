@@ -14,7 +14,7 @@ async function serveur(page, { role = 'user', entree = ENTREE, collegues = null,
     let r = { ok: true };
     if (action === 'checkPassword') r = { ok: true, role, token: 'c'.repeat(64) };
     else if (action === 'getComptes') r = { ok: true, comptes: [{ conseiller: 'Alice Martin', role: 'admin', actif: 'OUI' }, { conseiller: 'Bruno Durand', role: 'user', actif: 'OUI' }], maintenance: false, maintenance_msg: '' };
-    else if (action === 'getAll') r = { ok: true, years: [2026], entries: [entree], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand', 'Claire Petit'], publics: ['Séniors'], materiels: [], structures: STRUCTURES }, visibility: { saisie: true, historique: true, dashboard: true, carte: true, bingo: true, calendrier: true, agenda: true, roadmap: true, gestion_ordi: true }, conseiller_colors: {}, conseillers_inactifs: [], stockOrdinateurs: 10, materielsCaches: [], tickets: { nouveaux: 0, derniere_reponse: '' } };
+    else if (action === 'getAll') r = { ok: true, years: [2026], entries: [entree], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand', 'Claire Petit'], publics: ['Séniors'], materiels: [], structures: STRUCTURES }, visibility: { saisie: true, historique: true, dashboard: true, carte: true, bingo: true, calendrier: true, agenda: true, roadmap: true, gestion_ordi: true, corbeille: true }, conseiller_colors: {}, conseillers_inactifs: [], stockOrdinateurs: 10, materielsCaches: [], tickets: { nouveaux: 0, derniere_reponse: '' } };
     else if (action === 'saveEntry') { const e = JSON.parse(q.get('entry') || '{}'); etat.ecritures.push(e); r = { ok: true, _id: e._id }; }
     else if (action === 'saveLists') { etat.listes.push(JSON.parse(q.get('lists') || '{}')); }
     else if (action === 'getCollegues' && etat.srv && ++etat.lectures) r = { ok: true, fiches: etat.srv.fiches, rattachements: etat.srv.rattachements, corbeille: etat.srv.corbeille || [] };
@@ -497,5 +497,27 @@ test('Volet — Collègues : la ✕ d\'un rattaché demande confirmation, et seu
   await volet.getByRole('button', { name: 'Retirer Fictive' }).click();
   await expect.poll(async () => (await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE)).rattachements.length).toBe(0);
   expect((await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE)).fiches.length).toBe(1);   // la fiche est conservée
+  expect(errs).toEqual([]);
+});
+
+test('Serveur — Corbeille : une fiche supprimée se restaure aussi depuis l\'onglet 🗑️ Corbeille', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  page.on('dialog', d => d.accept());
+  const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)) } });
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  await zoe.getByRole('button', { name: /Supprimer la fiche/ }).click();
+  await expect(page.locator('[data-corbeille-fiche="sf_zoe"]')).toHaveCount(1);
+  await page.getByRole('button', { name: /Corbeille/ }).first().click();   // l'onglet Corbeille des ateliers
+  await expect(page.getByText('Aucun atelier supprimé.')).toBeVisible();
+  await page.mouse.move(900, 500); await page.waitForTimeout(600);   // la barre latérale (survolée au clic sur Corbeille) se replie : sinon elle recouvre le bouton
+  const ligne = page.locator('[data-corbeille-fiche="sf_zoe"]');
+  await expect(ligne).toContainText('Zoé Fictive');
+  await ligne.getByRole('button', { name: /Restaurer/ }).click();
+  await expect(page.locator('[data-corbeille]')).toHaveCount(0);
+  expect(etat.restaurations).toEqual(['sf_zoe']);
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
   expect(errs).toEqual([]);
 });

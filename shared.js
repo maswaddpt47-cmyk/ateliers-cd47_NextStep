@@ -2905,6 +2905,30 @@ function EditeurRattachement({r,onSave,onCancel}){
       CE('button',{type:'button',style:bouton,onClick:()=>onSave({outils,nature,minutes:Math.max(0,parseInt(minutes)||0),resolu,suite:suite.trim(),suiteClose:!!suite.trim()&&suiteFinie})},'Enregistrer'),
       CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:onCancel},'Annuler')));
 }
+// Fiches de collègues supprimées depuis moins de 30 jours : restaurables par tout conseiller. Affichées sur la page « Collègues »
+// ET dans l'onglet 🗑️ Corbeille (05/12/2026 : l'utilisateur cherchait la restauration dans la Corbeille).
+function CorbeilleCollegues({data}){
+  const corbeille=data.corbeille||[];
+  const[occupe,setOccupe]=React.useState(false);
+  const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
+  async function restaurer(c){
+    setOccupe(true);
+    const r=await suiviRestaurer(c.id);
+    setOccupe(false);
+    if(!r.ok){if(typeof showToast==='function')showToast('⚠️ '+r.message,false);return;}
+    if(typeof showToast==='function')showToast(r.passagesPerdus?'✅ Fiche restaurée ; '+r.passagesPerdus+' rattachement(s) d\'un atelier supprimé depuis n\'ont pas pu revenir':'✅ Fiche restaurée avec ses rattachements');
+  }
+  if(!corbeille.length)return null;
+  return CE('div',{'data-corbeille':'1',style:{marginTop:16,borderTop:'1px solid #e2e8f0',paddingTop:10}},
+    CE('h3',{style:{margin:'0 0 4px',fontSize:14}},'👥 Fiches de collègues supprimées ('+corbeille.length+')'),
+    CE('p',{style:{fontSize:11,color:'#718096',margin:'0 0 6px'}},'Une fiche supprimée reste récupérable 30 jours, avec ses rattachements. Passé ce délai, elle disparaît définitivement.'),
+    corbeille.map(c=>CE('div',{key:c.id,'data-corbeille-fiche':c.id,style:{borderTop:'1px solid #edf2f7',padding:'8px 0',fontSize:13}},
+      CE('strong',null,(c.prenom?c.prenom+' ':'')+c.nom+(c.annee?' ('+c.annee+')':'')),
+      CE('div',{style:{fontSize:11,color:'#718096',margin:'2px 0 6px'}},c.nbPassages+' rattachement'+(c.nbPassages>1?'s':'')+' · supprimée le '+fmtDate(String(c.supprimeLe||'').slice(0,10))+(c.supprimePar?' par '+c.supprimePar:'')),
+      CE('button',{type:'button',disabled:!!occupe,style:{...bouton,background:'#e2e8f0',color:'#2d3748',opacity:occupe?0.6:1},onClick:()=>restaurer(c)},'↩️ Restaurer'))));
+}
+// Dans l'onglet Corbeille, qui ne charge pas encore le suivi : une seule lecture, pas de reprise en double avec la page Collègues.
+function CorbeilleCollegueSeule(){const[d]=useSuiviData();return CE(CorbeilleCollegues,{data:d});}
 // Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
 function VueCollegues({entries}){
   const[data,setData]=useSuiviData();
@@ -2928,18 +2952,9 @@ function VueCollegues({entries}){
     if(typeof showToast==='function')showToast('✅ Fiche enregistrée');
   }
   function supprimerFiche(f){
-    if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\n\nElle reste récupérable 30 jours dans « Récemment supprimées », en bas de cette page.'))return;
+    if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\n\nElle reste récupérable 30 jours dans l\'onglet 🗑️ Corbeille (et en bas de cette page).'))return;
     ecrire(suiviSupprimerFiche(data,f.id));setOuverte(null);
     if(typeof showToast==='function')showToast('🗑️ Fiche supprimée (récupérable 30 jours)');
-  }
-  const corbeille=data.corbeille||[];
-  const[occupe,setOccupe]=React.useState(false);
-  async function restaurer(c){
-    setOccupe(true);
-    const r=await suiviRestaurer(c.id);
-    setOccupe(false);
-    if(!r.ok){if(typeof showToast==='function')showToast('⚠️ '+r.message,false);return;}
-    if(typeof showToast==='function')showToast(r.passagesPerdus?'✅ Fiche restaurée ; '+r.passagesPerdus+' rattachement(s) d\'un atelier supprimé depuis n\'ont pas pu revenir':'✅ Fiche restaurée avec ses rattachements');
   }
   function exporter(){
     try{const blob=new Blob(['﻿'+suiviCsv(data,entries)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='suivi-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -2984,13 +2999,7 @@ function VueCollegues({entries}){
             CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+((r.outils||[]).length?r.outils.join(', '):'—')+' · '+r.nature+' · '+(r.minutes||0)+' min individuelles · résolu : '+r.resolu),
             r.suite&&CE('div',{style:{fontSize:12,color:suiviSuiteOuverte(r)?'#92400e':'#4a5568'}},(suiviSuiteOuverte(r)?'Suite ouverte : ':'Suite terminée : ')+r.suite),
             edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))),
-    corbeille.length>0&&CE('div',{'data-corbeille':'1',style:{marginTop:16,borderTop:'1px solid #e2e8f0',paddingTop:10}},
-      CE('h3',{style:{margin:'0 0 4px',fontSize:14}},'🗑️ Récemment supprimées ('+corbeille.length+')'),
-      CE('p',{style:{fontSize:11,color:'#718096',margin:'0 0 6px'}},'Une fiche supprimée reste récupérable 30 jours, avec ses rattachements. Passé ce délai, elle disparaît définitivement.'),
-      corbeille.map(c=>CE('div',{key:c.id,'data-corbeille-fiche':c.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',borderTop:'1px solid #edf2f7',padding:'6px 0',fontSize:13}},
-        CE('strong',null,(c.prenom?c.prenom+' ':'')+c.nom+(c.annee?' ('+c.annee+')':'')),
-        CE('span',{style:{fontSize:11,color:'#718096',flex:1}},c.nbPassages+' rattachement'+(c.nbPassages>1?'s':'')+' · supprimée le '+fmtDate(String(c.supprimeLe||'').slice(0,10))+(c.supprimePar?' par '+c.supprimePar:'')),
-        CE('button',{type:'button',disabled:!!occupe,style:{...bouton,background:'#e2e8f0',color:'#2d3748',opacity:occupe?0.6:1},onClick:()=>restaurer(c)},'↩️ Restaurer')))));
+    CE(CorbeilleCollegues,{data}));
 }
 // Onglet « 👥 Collègues » du Dashboard (prototype) : statistiques des fiches, règles de calcul validées le 04/12/2026.
 function VueStatsCollegues({entries}){
@@ -8024,7 +8033,7 @@ function VueCorbeille({peutPurger}={}){
         +(filtre?' Vous voyez les ateliers que vous animiez ou co-animiez ; pour un autre, demandez à l\'administrateur.':'')),
     err&&CE('p',{style:{color:'#c53030',fontSize:13}},err),
     liste===null&&!err&&CE('p',{style:{fontSize:13}},'Chargement…'),
-    liste&&liste.length===0&&CE('p',{style:{fontSize:13,color:'var(--text-2,#718096)'}},'La corbeille est vide.'),
+    liste&&liste.length===0&&CE('p',{style:{fontSize:13,color:'var(--text-2,#718096)'}},'Aucun atelier supprimé.'),
     peutPurger&&liste&&liste.length>0&&CE('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'4px 0 10px'}},
       CE('label',{style:{fontSize:12,display:'flex',alignItems:'center',gap:6,cursor:'pointer'}},
         CE('input',{type:'checkbox',checked:sel.size>0&&sel.size===liste.length,onChange:e=>setSel(e.target.checked?new Set(liste.map(a=>a._id)):new Set())}),'Tout cocher'),
@@ -8048,7 +8057,8 @@ function VueCorbeille({peutPurger}={}){
               enCours===a._id?'…':'↩ Restaurer'))
         )))
       )
-    )
+    ),
+    CE(CorbeilleCollegueSeule,null)
   );
 }
 
