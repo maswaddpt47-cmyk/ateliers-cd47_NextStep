@@ -178,6 +178,19 @@ test('Serveur — une modification part au serveur sous forme d\'opérations, et
   expect(errs).toEqual([]);
 });
 
+test('Serveur — la reprise de la copie du navigateur n\'ajoute que les fiches absentes, sans remplacer celles du serveur', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const srv = { fiches: [{ ...DONNEES.fiches[1], service: 'Récent' }], rattachements: [] };
+  const etat = await serveur(page, { collegues: srv });
+  // copie locale ancienne : même fiche (autre service) + une fiche que le serveur ne connaît pas
+  await ouvrirPage(page, baseURL, { fiches: [{ ...DONNEES.fiches[1], service: 'Ancien' }, { ...DONNEES.fiches[0] }], rattachements: [] });
+  await expect.poll(() => etat.ops.length).toBe(1);
+  expect(etat.ops[0].op).toBe('fiche'); expect(etat.ops[0].fiche.id).toBe('sf_zoe');
+  expect(etat.srv.fiches.find(f => f.id === 'sf_bob').service).toBe('Récent');   // jamais remplacée par l'ancienne copie
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  expect(errs).toEqual([]);
+});
+
 test('Serveur — panne : l\'écriture reste en file, la copie locale est à jour, puis rejouée au chargement suivant', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)) }, panne: true });

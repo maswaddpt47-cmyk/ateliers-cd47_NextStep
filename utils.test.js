@@ -1468,6 +1468,10 @@ describe('suivi des collègues — année de naissance et valeurs suggérées (A
     assert.equal(U.suiviCanon(f, 'service', ' rh '), 'RH');
     assert.equal(U.suiviCanon(f, 'service', 'Finances'), 'Finances');
     assert.equal(U.suiviCanon(f, 'service', ''), '');
+    // seule la casse et les accents ramènent à la graphie connue : la ponctuation distingue (Codex, 05/12/2026)
+    const g = [{ service: 'Pôle A/B' }];
+    assert.equal(U.suiviCanon(g, 'service', 'pole a b'), 'pole a b');
+    assert.equal(U.suiviCanon(g, 'service', 'POLE A/B'), 'Pôle A/B');
   });
 });
 

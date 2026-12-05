@@ -2736,22 +2736,26 @@ function suiviLire(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_LOCAL
 function suiviFile(){try{const v=JSON.parse(localStorage.getItem(SUIVI_CLE_FILE)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
 function suiviEcrireCopie(d){try{localStorage.setItem(SUIVI_CLE_LOCALE,JSON.stringify(d));return true;}catch(_){return false;}}
 let suiviEnCours=null;
+function suiviEcrireFile(f){try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(f));return true;}catch(_){return false;}}
 // Envoie la file au serveur, par paquets ; s'arrête au premier échec (réessayé au prochain chargement ou à la prochaine écriture).
+// Chaque opération porte un identifiant (k) : une opération acquittée est retirée de la file COURANTE par son identifiant, pas par sa
+// position, et un verrou entre onglets (Web Locks) empêche deux onglets d'envoyer la même opération (Codex, AG-076, 05/12/2026).
 function suiviVider(){
   if(suiviEnCours)return suiviEnCours;
-  const p=(async()=>{
+  const envoyer=async()=>{
     try{
       while(suiviFile().length){
-        const lot=suiviFile().slice(0,200);
+        const lot=suiviFile().slice(0,200),cles=new Set(lot.map(o=>o.k));
         const r=await window.apiFetch('ecrireCollegues',{ops:lot});
         if(!(r&&r.ok))throw new Error((r&&r.error)||'Enregistrement impossible');
-        try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(suiviFile().slice(lot.length)));}catch(_){}
+        suiviEcrireFile(suiviFile().filter(o=>!cles.has(o.k)));
         if(r.refus&&r.refus.length&&typeof showToast==='function')showToast('⚠️ Refusé par le serveur : '+r.refus[0].raison,false);
         if(!suiviFile().length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[]});
       }
       return true;
     }catch(e){if(typeof showToast==='function')showToast('⚠️ Collègues : enregistrement serveur différé ('+(e&&e.message||'réseau')+'), nouvel essai au prochain chargement',false);return false;}
-  })();
+  };
+  const p=(typeof navigator!=='undefined'&&navigator.locks&&navigator.locks.request)?navigator.locks.request('suivi-collegues-envoi',envoyer):envoyer();
   suiviEnCours=p;
   const fin=()=>{if(suiviEnCours===p)suiviEnCours=null;};p.then(fin,fin);
   return p;
@@ -2760,7 +2764,7 @@ function suiviVider(){
 function suiviEcrire(d){
   const ops=suiviDiff(suiviLire(),d);
   if(!suiviEcrireCopie(d))return false;
-  if(ops.length){try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(suiviFile().concat(ops)));}catch(_){return false;}suiviVider().then(()=>{try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}});}
+  if(ops.length){const marque=ops.map(o=>({...o,k:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));if(!suiviEcrireFile(suiviFile().concat(marque)))return false;suiviVider().then(()=>{try{window.dispatchEvent(new Event('suivi:maj'));}catch(_){}});}
   return true;
 }
 // Chargement : rejoue la file, reprend UNE fois la copie du prototype (fiches absentes du serveur), puis lit l'état du serveur.
@@ -2773,9 +2777,10 @@ async function suiviCharger(){
     const srv={fiches:r.fiches,rattachements:r.rattachements||[]};
     let repris=false;try{repris=!!localStorage.getItem(SUIVI_CLE_REPRISE);}catch(_){}
     if(!repris){
-      const reprise=suiviDiff(srv,suiviLire()).filter(o=>o.op==='fiche'||o.op==='rattachement');   // jamais de suppression à la reprise
+      // Reprise = AJOUTS seulement : une fiche ou un passage dont l'identifiant existe déjà au serveur n'est jamais remplacé par la copie (Codex, AG-076).
+      const reprise=suiviDiff(srv,suiviLire()).filter(o=>(o.op==='fiche'&&!srv.fiches.some(f=>f.id===o.fiche.id))||(o.op==='rattachement'&&!srv.rattachements.some(r=>r.id===o.r.id))).map(o=>({...o,k:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}));
       try{localStorage.setItem(SUIVI_CLE_REPRISE,'1');}catch(_){}
-      if(reprise.length){try{localStorage.setItem(SUIVI_CLE_FILE,JSON.stringify(reprise));}catch(_){}await suiviVider();return suiviLire();}
+      if(reprise.length){suiviEcrireFile(suiviFile().concat(reprise));await suiviVider();return suiviLire();}
     }
     suiviEcrireCopie(srv);
     return srv;
