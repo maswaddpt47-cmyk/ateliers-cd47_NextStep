@@ -2851,7 +2851,7 @@ function SuiviCollegues({atelier}){
           CE('span',{style:{fontSize:12,color:'#718096',width:12}},editId===r.id?'▾':'▸'),
           CE('strong',{style:{fontSize:13}},(f.prenom?f.prenom+' ':'')+(f.nom||'?')+(f.annee?' ('+f.annee+')':'')),
           autres.length>0&&badge('déjà suivi sur '+autres.length+' autre'+(autres.length>1?'s':'')+' atelier'+(autres.length>1?'s':''),'#1e40af','#dbeafe')),
-        CE('button',{type:'button','aria-label':'Retirer '+(f.nom||''),onClick:()=>retirer(r.id),style:{background:'none',border:'none',cursor:'pointer',color:'#a0aec0',fontSize:14}},'✕')),
+        CE('button',{type:'button','aria-label':'Retirer '+(f.nom||''),onClick:()=>{if(window.confirm('Retirer '+(f.prenom?f.prenom+' ':'')+(f.nom||'ce collègue')+' de cet atelier ?\n\nSa fiche est conservée ; seul ce rattachement (outils, suite…) est effacé.'))retirer(r.id);},style:{background:'none',border:'none',cursor:'pointer',color:'#a0aec0',fontSize:14}},'✕')),
       CE('div',{style:{fontSize:11,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')||'—'),
       CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+(r.outils.length?r.outils.join(', '):'—')+' · '+r.nature+' · résolu : '+r.resolu),
       autres.filter(suiviSuiteOuverte).map(a=>CE('div',{key:a.id,style:{fontSize:12,color:'#92400e',marginTop:3}},'Suite déjà ouverte : '+a.suite)),

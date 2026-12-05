@@ -483,3 +483,19 @@ test('Serveur — Corbeille : pas de restauration tant que des modifications att
   expect(etat.restaurations).toEqual([]);   // rien n'est parti : une suppression en attente ne doit pas passer après une restauration
   expect(errs).toEqual([]);
 });
+
+const DEJA_VOLET = { fiches: DEJA.fiches, rattachements: [{ ...DEJA.rattachements[0], atelierId: 'e1' }] };
+test('Volet — Collègues : la ✕ d\'un rattaché demande confirmation, et seul ce rattachement part (la fiche reste)', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const messages = []; let reponse = false; page.on('dialog', d => { messages.push(d.message()); reponse ? d.accept() : d.dismiss(); });
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, DEJA_VOLET);
+  await volet.getByRole('button', { name: 'Retirer Fictive' }).click();
+  expect(messages.length).toBe(1); expect(messages[0]).toMatch(/Retirer Zoé Fictive de cet atelier/); expect(messages[0]).toMatch(/fiche est conservée/);
+  expect((await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE)).rattachements.length).toBe(1);   // refusé : rien retiré
+  reponse = true;
+  await volet.getByRole('button', { name: 'Retirer Fictive' }).click();
+  await expect.poll(async () => (await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE)).rattachements.length).toBe(0);
+  expect((await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE)).fiches.length).toBe(1);   // la fiche est conservée
+  expect(errs).toEqual([]);
+});
