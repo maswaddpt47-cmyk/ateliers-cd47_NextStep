@@ -1163,8 +1163,8 @@ describe('pastille des nouveaux ateliers (maxNAteliers, nouveauxDepuis)', () => 
   const { maxNAteliers, nouveauxDepuis } = require('./utils.js');
   const E = [{ _id: 'a', _n: 3, conseiller: 'Eva' }, { _id: 'b', _n: '7', conseiller: 'Moi' }, { _id: 'c', _n: 9, conseiller: 'Cynthia' }, { _id: 'd', _n: '', conseiller: 'Eva' }];
   it('plus grand numéro, numéros vides ignorés', () => { assert.equal(maxNAteliers(E), 9); assert.equal(maxNAteliers([]), 0); });
-  it('créés après le numéro vu, sauf les siens', () => {
-    assert.deepEqual(nouveauxDepuis(E, 3, 'Moi').map(e => e._id), ['c']);
+  it('retient uniquement les numéros après le dernier vu', () => {
+    assert.deepEqual(nouveauxDepuis(E, 3, 'Moi').map(e => e._id), ['b', 'c']);
     assert.deepEqual(nouveauxDepuis(E, 2, '').map(e => e._id), ['a', 'b', 'c']);
     assert.deepEqual(nouveauxDepuis(E, 9, 'Moi'), []);
     assert.deepEqual(nouveauxDepuis(E, null, 'Moi'), [], 'pas de numéro retenu : rien de nouveau');
@@ -1226,22 +1226,26 @@ describe('fmtCardDate — année', () => {
   });
 });
 
-describe('nouveauxDepuis — siens (Index : chacun ne voit que ses ateliers)', () => {
+describe('nouveauxDepuis — cloche au premier chargement', () => {
   const { nouveauxDepuis } = require('./utils.js');
-  const E = [
-    { _id: 'a', _n: 4, conseiller: 'Alice Fictive' },
-    { _id: 'b', _n: 5, conseiller: 'Bruno Fictif' },
-    { _id: 'c', _n: 6, conseiller: 'Bruno Fictif', co_animateur: 'Alice Fictive' },
-    { _id: 'd', _n: 2, conseiller: 'Alice Fictive' },
+  const ateliers = [
+    { _id: 'vu', _n: 1, conseiller: 'Conseiller fictif' },
+    { _id: 'anime', _n: 2, conseiller: 'Conseiller fictif' },
+    { _id: 'tiers', _n: 3, conseiller: 'Collègue fictif' },
+    { _id: 'coanime', _n: 4, conseiller: 'Collègue fictif', co_animateur: 'Conseiller fictif' },
+    { _id: 'admin', _n: 5, conseiller: 'Admin fictif' },
   ];
-  it('ne garde que les ateliers animés ou co-animés par la personne, plus récents que le dernier vu', () => {
-    assert.deepEqual(nouveauxDepuis(E, 3, 'Alice Fictive', true).map(e => e._id), ['a', 'c']);
+  it('Conseiller : deux nouveaux ateliers, animés ou co-animés par le compte', () => {
+    const nouveaux = nouveauxDepuis(ateliers, 1, 'Conseiller fictif', true);
+    assert.deepEqual(nouveaux.map(a => a._n), [2, 4]);
   });
-  it('sans identité connue : aucun atelier', () => {
-    assert.deepEqual(nouveauxDepuis(E, 3, '', true), []);
+  it('Conseiller sans identité connue : aucun atelier', () => {
+    assert.deepEqual(nouveauxDepuis(ateliers, 1, '', true), []);
   });
-  it('page Admin (sans siens) : inchangé, les ateliers des autres', () => {
-    assert.deepEqual(nouveauxDepuis(E, 3, 'Alice Fictive').map(e => e._id), ['b', 'c']);
+  it('Admin : quatre nouveaux ateliers, y compris celui du compte Admin', () => {
+    const nouveaux = nouveauxDepuis(ateliers, 1, 'Admin fictif');
+    assert.equal(nouveaux.length, 4);
+    assert.deepEqual(nouveaux.map(a => a._n), [2, 3, 4, 5]);
   });
 });
 
