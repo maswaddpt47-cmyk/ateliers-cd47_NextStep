@@ -220,8 +220,7 @@ Limites : Exercice de secours hébergé non chronométré. Accès Pages, Alwaysd
 
 
 ## Retest du 06/12/2026 — correction de la cloche Admin
-Version testée : 
-98766dc5cabf81dbf0f7dd3a0bdce61fbae40678
+Version testée : 98766dc5cabf81dbf0f7dd3a0bdce61fbae40678
 Données : fictives
 Verdict : réussi
 Testeur : Claude, session ccr-a3cd0f54-lu0ewj, 06/12/2026
