@@ -626,7 +626,7 @@ function suiviStats(d, periode, entries) {
   return {
     collegues: distincts(rs.map(r => r.ficheId)),
     passages: rs.length,
-    ateliers: distincts(rs.map(r => r.atelierId)),
+    ateliers: distincts(rs.map(r => r.atelierId).filter(Boolean)),   // un passage sans atelier n'est pas un atelier (AG-078, 06/12/2026)
     suitesOuvertes: rs.filter(suiviSuiteOuverte).length,
     resolution: { oui, partiellement: part, non, sansObjet: rs.length - base, base, taux: base ? Math.round(100 * oui / base) : null },
     minutes: rs.reduce((n, r) => n + (parseInt(r.minutes) || 0), 0),

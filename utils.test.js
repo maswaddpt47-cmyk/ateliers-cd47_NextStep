@@ -1384,6 +1384,11 @@ describe('statistiques du suivi des collègues — règles validées le 04/12/20
     const s = suiviStats(d());
     assert.equal(s.collegues, 3); assert.equal(s.passages, 4); assert.equal(s.ateliers, 3); assert.equal(s.suitesOuvertes, 2);
   });
+  it('ateliers concernés : un passage sans atelier compte comme passage et collègue, jamais comme atelier (AG-078)', () => {
+    const x = d(); x.rattachements.push({ id: 'r5', ficheId: 'f2', atelierId: '', date: '2026-12-02', outils: [], nature: 'Autre', minutes: 0, resolu: 'Sans objet', suite: '' });
+    const s = suiviStats(x);
+    assert.equal(s.ateliers, 3); assert.equal(s.passages, 5); assert.equal(s.collegues, 3);
+  });
   it('taux de résolution : Oui / (Oui + Partiellement + Non), « Sans objet » exclu et compté à part', () => {
     const r = suiviStats(d()).resolution;
     assert.deepEqual([r.oui, r.partiellement, r.non, r.sansObjet, r.base, r.taux], [1, 1, 1, 1, 3, 33]);
