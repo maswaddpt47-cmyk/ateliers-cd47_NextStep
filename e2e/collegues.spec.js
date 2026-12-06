@@ -118,6 +118,24 @@ test('Volet — Collègues : rattacher un par un par la recherche ; une fiche d�
   expect(errs).toEqual([]);
 });
 
+test('Volet — Collègues : cocher « Autre » avant de rattacher ouvre un champ « Précise » obligatoire, recopié sur les rattachements', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, DEUX);
+  await expect(volet.locator('[data-autre-groupe]')).toHaveCount(0);
+  await volet.getByLabel('Autre', { exact: true }).check();
+  await expect(volet.locator('[data-autre-groupe]')).toHaveCount(1);
+  await volet.getByLabel('Rechercher un collègue à rattacher').fill('exemple');
+  await volet.locator('[data-propose="sf_bob"]').click();
+  await expect(volet.locator('[data-rattache="sf_bob"]')).toHaveCount(0);   // précision vide : refus
+  await volet.locator('[data-autre-groupe]').fill('Imprimante');
+  await volet.locator('[data-propose="sf_bob"]').click();
+  await expect(volet.locator('[data-rattache="sf_bob"]')).toHaveCount(1);
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+  expect(stock.rattachements.find(r => r.ficheId === 'sf_bob').autre).toBe('Imprimante');
+  expect(errs).toEqual([]);
+});
+
 test('Volet — Collègues : un collègue déjà suivi est retrouvé avec sa suite ouverte, sans doublon de fiche', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);

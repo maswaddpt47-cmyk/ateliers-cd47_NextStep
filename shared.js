@@ -2870,7 +2870,10 @@ function SuiviCollegues({atelier}){
   const[outils,setOutils]=React.useState([]);   // précochés d'après le thème par l'effet ci-dessous
   const[nature,setNature]=React.useState(SUIVI_NATURES[0]);
   const[editId,setEditId]=React.useState(null);
-  React.useEffect(()=>{setEditId(null);setOuvert(false);setTexte('');setAnalyse(null);setCoches({});setOutils(outilsPourTheme(atelier&&atelier.thematique));setRecherche('');setData(suiviLire());},[idA]);
+  const[autreTxt,setAutreTxt]=React.useState('');   // « Précise » du groupe : obligatoire quand « Autre » est coché (outils ou nature)
+  const[autreManque,setAutreManque]=React.useState(false);
+  const besoinAutreG=outils.includes('Autre')||nature==='Autre';
+  React.useEffect(()=>{setAutreTxt('');setAutreManque(false);setEditId(null);setOuvert(false);setTexte('');setAnalyse(null);setCoches({});setOutils(outilsPourTheme(atelier&&atelier.thematique));setRecherche('');setData(suiviLire());},[idA]);
   const ficheDe=id=>data.fiches.find(f=>f.id===id)||{};
   const ici=data.rattachements.filter(r=>r.atelierId===idA);
   const autresAteliers=ficheId=>data.rattachements.filter(r=>r.ficheId===ficheId&&r.atelierId!==idA);
@@ -2879,9 +2882,10 @@ function SuiviCollegues({atelier}){
     setAnalyse(r);const c={};r.forEach((x,i)=>{c[i]=x.statut==='existant';});setCoches(c);
   }
   // Rattachement : la fiche DOIT exister (création et contrôle de doublon : onglet 👥 Collègues). Un nom inconnu est signalé, jamais créé ici.
-  function nouveauRattachement(fid){return{id:'sr_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ficheId:fid,atelierId:idA,date:atelier.date||'',outils:[...outils],nature,minutes:0,resolu:SUIVI_RESOLU[0],suite:'',suiteClose:false};}
+  function nouveauRattachement(fid){return{id:'sr_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ficheId:fid,atelierId:idA,date:atelier.date||'',outils:[...outils],nature,minutes:0,resolu:SUIVI_RESOLU[0],suite:'',suiteClose:false,autre:besoinAutreG?autreTxt.trim():''};}
+  function autreRefuse(){if(besoinAutreG&&!autreTxt.trim()){setAutreManque(true);if(typeof showToast==='function')showToast('Précise « Autre » avant de rattacher',false);return true;}return false;}
   function enregistrer(){
-    if(!analyse)return;
+    if(!analyse||autreRefuse())return;
     const d={fiches:[...data.fiches],rattachements:[...data.rattachements]};let n=0;
     analyse.forEach((x,i)=>{
       if(!coches[i]||x.statut!=='existant')return;
@@ -2893,9 +2897,10 @@ function SuiviCollegues({atelier}){
     if(typeof showToast==='function')showToast('✅ '+n+' collègue'+(n>1?'s':'')+' rattaché'+(n>1?'s':''));
   }
   function rattacherUn(f){
+    if(autreRefuse())return;
     const d={fiches:data.fiches,rattachements:[...data.rattachements,nouveauRattachement(f.id)]};
     if(!suiviEcrire(d)){if(typeof showToast==='function')showToast('❌ Enregistrement impossible dans ce navigateur',false);return;}
-    setData(d);setRecherche('');
+    setData(d);setRecherche('');setAutreTxt('');setAutreManque(false);
     if(typeof showToast==='function')showToast('✅ '+(f.prenom?f.prenom+' ':'')+f.nom+' rattaché');
   }
   function majSuite(id,v){const d={...data,rattachements:data.rattachements.map(r=>r.id===id?{...r,suite:v,suiteClose:v.trim()?!!(r.suite&&r.suiteClose===true):false}:r)};setData(d);suiviEcrire(d);}
@@ -2922,6 +2927,7 @@ function SuiviCollegues({atelier}){
     CE('div',{style:{fontSize:12,fontWeight:700,marginBottom:2}},'Outil(s) abordé(s) pour les rattachements suivants'),
     CE('div',{style:{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginBottom:8}},SUIVI_OUTILS.map(o=>CE('label',{key:o,style:{fontSize:13,display:'flex',gap:6,alignItems:'center',textAlign:'left',textTransform:'none',letterSpacing:0,fontWeight:400,color:'#2d3748',margin:0}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0,flexShrink:0},checked:outils.includes(o),onChange:e=>setOutils(l=>e.target.checked?[...l,o]:l.filter(x=>x!==o))}),o))),
     CE('label',{style:{fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 8px',textAlign:'left'}},'Nature',CE('select',{style:{...champ,marginTop:2},value:nature,onChange:e=>setNature(e.target.value)},SUIVI_NATURES.map(o=>CE('option',{key:o},o)))),
+    besoinAutreG&&CE('label',{style:{fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 8px',textAlign:'left'}},'Précise « Autre » (obligatoire)',CE('input',{'data-autre-groupe':'1','aria-label':'Précise « Autre » pour les rattachements',maxLength:100,style:{...champ,marginTop:2,borderColor:autreManque&&!autreTxt.trim()?'#e53e3e':'#cbd5e0'},value:autreTxt,placeholder:'Quel outil ou quelle nature ?',onChange:e=>setAutreTxt(e.target.value)})),
     CE('input',{type:'search','aria-label':'Rechercher un collègue à rattacher',placeholder:'Rechercher un collègue à rattacher (nom, prénom…)',style:{...champ,marginBottom:6},value:recherche,onChange:e=>setRecherche(e.target.value)}),
     recherche.trim()&&(()=>{const dispo=suiviChercher(suiviResume(data),recherche).filter(f=>!ici.some(i=>i.ficheId===f.id)).slice(0,8);return dispo.length===0?CE('p',{style:{fontSize:12,color:'#718096',margin:'0 0 8px'}},'Aucune fiche ne correspond. Pour créer un collègue : onglet « 👥 Collègues » (menu), bouton « ➕ Nouveau collègue ».'):CE('div',{style:{marginBottom:8}},dispo.map(f=>CE('button',{key:f.id,type:'button','data-propose':f.id,onClick:()=>rattacherUn(f),style:{display:'block',width:'100%',textAlign:'left',padding:'7px 10px',border:'1px solid #e2e8f0',borderRadius:6,background:'#fff',cursor:'pointer',fontSize:13,marginBottom:3}},CE('strong',null,(f.prenom?f.prenom+' ':'')+f.nom+(f.annee?' ('+f.annee+')':'')),CE('span',{style:{color:'#718096',fontSize:11}},'  '+[f.fonction,f.service,f.site].filter(Boolean).join(' · ')))));})(),
     !ouvert&&CE('button',{type:'button',style:bouton,onClick:()=>setOuvert(true)},'📋 Coller la liste des présents'),
