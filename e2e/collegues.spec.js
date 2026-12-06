@@ -79,25 +79,42 @@ async function ouvrirOnglet(page, baseURL, initial) {
   return volet;
 }
 
-test('Volet — Collègues : liste collée, analysée, rattachée en un geste ; rien n\'est écrit au serveur', async ({ page, baseURL }) => {
+const DEUX = { fiches: [{ id: 'sf_alice', nom: 'DU TEST', prenom: 'Alice', fonction: 'Agent', service: 'RH', site: 'Agen', cree: '2026-11-10' }, { id: 'sf_bob', nom: 'EXEMPLE', prenom: 'Bob', fonction: '', service: 'Social', site: '', cree: '2026-11-12' }], rattachements: [] };
+test('Volet — Collègues : liste collée, fiches retrouvées et rattachées en un geste ; un nom inconnu n\'est jamais créé', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   const etat = await serveur(page);
-  const volet = await ouvrirOnglet(page, baseURL);
+  const volet = await ouvrirOnglet(page, baseURL, DEUX);
   await expect(volet.getByText('Aucun pour l\'instant.')).toBeVisible();
   await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
-  await volet.getByLabel('Liste des présents').fill('Nom\tPrénom\tFonction\tService\nDU TEST\tAlice\tAgent\tRH\nEXEMPLE\tBob\t\tSocial\nbob exemple');
+  await volet.getByLabel('Liste des présents').fill('Nom\tPrénom\nDU TEST\tAlice\nbob exemple\nbob exemple\nInconnu NOUVEAU');
   await volet.getByRole('button', { name: 'Analyser la liste' }).click();
   await expect(volet.getByText('Temps individuel hors séance (min)')).toHaveCount(0);   // renseigné ensuite, par passage
-  await expect(volet.getByText('Résolu ?')).toHaveCount(0);
-  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
+  await expect(volet.locator('[data-ligne="existant"]')).toHaveCount(2);
   await expect(volet.locator('[data-ligne="doublon"]')).toHaveCount(1);
+  await expect(volet.locator('[data-ligne="absente"]')).toContainText('à créer dans l\'onglet Collègues');
+  await expect(volet.locator('[data-ligne="absente"] input')).toBeDisabled();
   await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
   await expect(volet.locator('[data-rattache]')).toHaveCount(2);
-  await expect(volet.getByText('Collègues rattachés à cet atelier (2)')).toBeVisible();
   const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
-  expect(stock.fiches.length).toBe(2); expect(stock.rattachements.length).toBe(2);
+  expect(stock.fiches.length).toBe(2); expect(stock.rattachements.length).toBe(2);   // aucune fiche créée
   expect(stock.rattachements[0].resolu).toBe('Sans objet'); expect(stock.rattachements[0].minutes).toBe(0);
-  expect(etat.ecritures).toEqual([]);   // prototype : aucun envoi au serveur
+  expect(etat.ecritures).toEqual([]);
+  expect(errs).toEqual([]);
+});
+
+test('Volet — Collègues : rattacher un par un par la recherche ; une fiche déjà rattachée n\'est plus proposée', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, DEUX);
+  await volet.getByLabel('Rechercher un collègue à rattacher').fill('exemple');
+  await expect(volet.locator('[data-propose]')).toHaveCount(1);
+  await volet.locator('[data-propose="sf_bob"]').click();
+  await expect(volet.locator('[data-rattache="sf_bob"]')).toHaveCount(1);
+  await volet.getByLabel('Rechercher un collègue à rattacher').fill('exemple');
+  await expect(volet.locator('[data-propose]')).toHaveCount(0);                       // déjà rattaché
+  await expect(volet.getByText(/Pour créer un collègue : onglet/)).toBeVisible();     // et la voie de création est indiquée
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
+  expect(stock.fiches.length).toBe(2); expect(stock.rattachements.length).toBe(1);
   expect(errs).toEqual([]);
 });
 
@@ -108,36 +125,34 @@ test('Volet — Collègues : un collègue déjà suivi est retrouvé avec sa sui
   await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
   await volet.getByLabel('Liste des présents').fill('Zoe FICTIVE\nClaire FICTIVE');
   await volet.getByRole('button', { name: 'Analyser la liste' }).click();
-  await expect(volet.locator('[data-ligne="existant"]')).toContainText('Déjà suivi (1 autre atelier)');
-  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('même nom qu\'une autre fiche');
-  await volet.getByRole('button', { name: /Rattacher 2 collègue/ }).click();
+  await expect(volet.locator('[data-ligne="existant"]')).toContainText('Fiche trouvée (1 autre atelier)');
+  await expect(volet.locator('[data-ligne="absente"]')).toContainText('même nom qu\'une autre fiche');
+  await volet.getByRole('button', { name: /Rattacher 1 collègue/ }).click();
   await expect(volet.getByText('Suite déjà ouverte : rappeler jeudi')).toBeVisible();
   const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
-  expect(stock.fiches.length).toBe(2);   // Zoé réutilisée, seule Claire est créée
-  expect(stock.rattachements.length).toBe(3);
+  expect(stock.fiches.length).toBe(1);   // Zoé réutilisée, Claire (inconnue) n'est pas créée
+  expect(stock.rattachements.length).toBe(2);
   expect(errs).toEqual([]);
 });
 
 test('Volet — Collègues : outils précochés d\'après le thème, un seul choix pour le groupe, suite saisie par collègue', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page, { entree: { ...ENTREE, thematique: 'Teams et messagerie' } });
-  await page.addInitScript(() => { try { localStorage.removeItem('suivi_collegues_proto_v1:alice martin'); } catch (_) {} });
+  await page.addInitScript(([c, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(c, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, DEUX]);
   await connecter(page, baseURL);
   await page.getByText('Teams et messagerie').first().click();
   const volet = page.locator('.side-panel.open');
   await volet.getByRole('tab', { name: /Collègues/ }).click();
-  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
-  await volet.getByLabel('Liste des présents').fill('Alice DU TEST');
-  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
   await expect(volet.getByLabel('Teams / visio')).toBeChecked();
   await expect(volet.getByLabel('Mail pro')).toBeChecked();
   await expect(volet.getByLabel('Intranet')).not.toBeChecked();
   await volet.getByLabel('Intranet').check();
-  await volet.getByRole('button', { name: /Rattacher 1 collègue/ }).click();
-  await expect(volet.getByText(/Outils : Mail pro, Teams \/ visio, Intranet|Outils : Teams \/ visio, Mail pro, Intranet|Outils : .*Intranet/)).toBeVisible();
+  await volet.getByLabel('Rechercher un collègue à rattacher').fill('du test');
+  await volet.locator('[data-propose="sf_alice"]').click();
+  await expect(volet.getByText(/Outils : .*Intranet/)).toBeVisible();
   await volet.getByLabel('Suite à donner pour DU TEST').fill('revoir la messagerie');
   await volet.getByLabel('Suite à donner pour DU TEST').blur();
-  const stock = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_proto_v1:alice martin')));
+  const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
   expect(stock.rattachements[0].suite).toBe('revoir la messagerie');
   expect(errs).toEqual([]);
 });
@@ -347,23 +362,51 @@ test('Volet — Collègues : modifier un rattaché depuis l\'atelier (outils, r�
   expect(errs).toEqual([]);
 });
 
-test('Volet — Collègues : un fichier CSV importé (UTF-8, puis Excel) est analysé comme une liste collée', async ({ page, baseURL }) => {
+test('Page Collègues — import d\'un fichier CSV (UTF-8, puis Excel) : les fiches absentes sont créées, les existantes jamais modifiées', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
-  const volet = await ouvrirOnglet(page, baseURL);
-  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await ouvrirPage(page, baseURL, DEUX);
+  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  const zone = page.getByLabel('Liste des collègues');
   const csv = 'Nom;Prénom;Fonction;Service;Site\nDU TEST;Alice;Assistante;RH;Agen\nEMERY;Éléonore;Gestionnaire;Finances;Nérac\n;Julie;Agent;Routes;Agen\n';
-  await volet.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(csv, 'utf8')]) });
-  await expect(volet.getByLabel('Liste des présents')).toHaveValue(/Éléonore/);
-  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
-  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(2);
-  await expect(volet.locator('[data-ligne="incomplet"]')).toHaveCount(1);
-  await expect(volet.locator('[data-ligne="nouveau"]').nth(1)).toContainText('Éléonore');
+  await page.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(csv, 'utf8')]) });
+  await expect(zone).toHaveValue(/Éléonore/);
+  await page.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(page.locator('[data-import-collegues] [data-ligne="nouveau"]')).toHaveCount(1);
+  await expect(page.locator('[data-import-collegues] [data-ligne="existant"]')).toHaveCount(1);     // Alice DU TEST : déjà une fiche, rien à créer
+  await expect(page.locator('[data-import-collegues] [data-ligne="incomplet"]')).toHaveCount(1);
+  await expect(page.locator('[data-import-collegues] [data-ligne="nouveau"]')).toContainText('Éléonore');
   // export Excel français (Windows-1252) : les accents doivent survivre
-  await volet.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'excel.csv', mimeType: 'text/csv', buffer: Buffer.from('Nom;Prénom\nEMERY;Éléonore\n', 'latin1') });
-  await expect(volet.getByLabel('Liste des présents')).toHaveValue(/Éléonore/);
-  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
-  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('Éléonore');
+  await page.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'excel.csv', mimeType: 'text/csv', buffer: Buffer.from('Nom;Prénom\nEMERY;Éléonore\n', 'latin1') });
+  await expect(zone).toHaveValue(/Éléonore/);
+  await page.getByRole('button', { name: 'Analyser la liste' }).click();
+  await page.getByRole('button', { name: /Créer 1 fiche/ }).click();
+  const stock = await lire(page);
+  expect(stock.fiches.length).toBe(3);
+  expect(stock.fiches.find(f => f.nom === 'EMERY').prenom).toBe('Éléonore');
+  expect(stock.fiches.find(f => f.nom === 'DU TEST').fonction).toBe('Agent');   // l'existante n'a pas été touchée par la ligne du fichier
+  expect(errs).toEqual([]);
+});
+
+test('Page Collègues — créer un collègue un par un : contrôle de doublon avec sa raison, année pour deux homonymes', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL, DEUX);
+  await page.getByRole('button', { name: /Nouveau collègue/ }).click();
+  const form = page.locator('[data-nouveau-collegue]');
+  await form.getByLabel('Nom du nouveau collègue', { exact: true }).fill('du test');
+  await form.getByLabel('Prénom du nouveau collègue', { exact: true }).fill('ALICE');
+  await form.getByRole('button', { name: 'Créer la fiche' }).click();
+  await expect(form.getByRole('alert')).toContainText('déjà ce nom');          // doublon refusé
+  expect((await lire(page)).fiches.length).toBe(2);
+  await form.getByLabel('Année de naissance du nouveau collègue').fill('1975');
+  await form.getByRole('button', { name: 'Créer la fiche' }).click();
+  await expect(form.getByRole('alert')).toContainText('déjà ce nom');          // l'existante n'a pas d'année : toujours un doublon
+  await form.getByLabel('Prénom du nouveau collègue', { exact: true }).fill('Alicia');
+  await form.getByRole('button', { name: 'Créer la fiche' }).click();
+  await expect(page.locator('[data-nouveau-collegue]')).toHaveCount(0);
+  const stock = await lire(page);
+  expect(stock.fiches.length).toBe(3); expect(stock.fiches.find(f => f.prenom === 'Alicia').annee).toBe('1975');
   expect(errs).toEqual([]);
 });
 
@@ -650,13 +693,25 @@ test('Passage — cocher « Autre » ouvre un champ « Précise » obligatoire ;
 test('Import — l\'ordre des colonnes reste affiché pendant la saisie ; la virgule est acceptée', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
-  const volet = await ouvrirOnglet(page, baseURL);
-  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
-  const zone = volet.getByLabel('Liste des présents');
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  const zone = page.getByLabel('Liste des collègues');
   await zone.click(); await zone.fill('DU TEST, Alice, Agent');
-  await expect(volet.locator('[data-aide-import]')).toContainText('Nom ; Prénom ; Fonction ; Service ; Site');   // l'aide ne disparaît pas à la saisie
-  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
-  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(1);
-  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('DU TEST');
+  await expect(page.locator('[data-aide-import]')).toContainText('Nom ; Prénom ; Fonction ; Service ; Site');   // l'aide ne disparaît pas à la saisie
+  await page.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(page.locator('[data-ligne="nouveau"]')).toHaveCount(1);
+  await expect(page.locator('[data-ligne="nouveau"]')).toContainText('DU TEST');
+  expect(errs).toEqual([]);
+});
+
+test('Page Collègues — le modèle CSV vierge se télécharge, avec les colonnes dans l\'ordre de saisie', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Télécharger le modèle CSV/ }).click()]);
+  expect(dl.suggestedFilename()).toBe('modele-import-collegues.csv');
+  const contenu = require('fs').readFileSync(await dl.path(), 'utf8');
+  expect(contenu).toBe('﻿Nom;Prénom;Fonction;Service;Site\r\n');
   expect(errs).toEqual([]);
 });
