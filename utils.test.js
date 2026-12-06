@@ -1502,3 +1502,13 @@ describe('suivi des collègues — opérations à envoyer au serveur (AG-076)', 
   });
 });
 
+
+describe('analyserListeCollegues — virgule', () => {
+  it('acceptée comme séparateur (« NOM, Prénom »), sans casser les autres formats', () => {
+    const { analyserListeCollegues } = require('./utils.js');
+    const r = analyserListeCollegues('DU TEST, Alice, Agent, RH, Agen\nEXEMPLE, Bob');
+    assert.deepStrictEqual(r[0], { nom: 'DU TEST', prenom: 'Alice', fonction: 'Agent', service: 'RH', site: 'Agen' });
+    assert.deepStrictEqual(r[1], { nom: 'EXEMPLE', prenom: 'Bob', fonction: '', service: '', site: '' });
+    assert.strictEqual(analyserListeCollegues('DU TEST; Alice, Agent')[0].prenom, 'Alice, Agent');   // le point-virgule reste prioritaire
+  });
+});

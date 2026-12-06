@@ -646,3 +646,17 @@ test('Passage — cocher « Autre » ouvre un champ « Précise » obligatoire ;
   await expect(zoe.getByText('Passé au bureau, à revoir')).toBeVisible();
   expect(errs).toEqual([]);
 });
+
+test('Import — l\'ordre des colonnes reste affiché pendant la saisie ; la virgule est acceptée', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL);
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  const zone = volet.getByLabel('Liste des présents');
+  await zone.click(); await zone.fill('DU TEST, Alice, Agent');
+  await expect(volet.locator('[data-aide-import]')).toContainText('Nom ; Prénom ; Fonction ; Service ; Site');   // l'aide ne disparaît pas à la saisie
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.locator('[data-ligne="nouveau"]')).toHaveCount(1);
+  await expect(volet.locator('[data-ligne="nouveau"]')).toContainText('DU TEST');
+  expect(errs).toEqual([]);
+});

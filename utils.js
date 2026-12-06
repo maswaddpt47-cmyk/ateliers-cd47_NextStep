@@ -447,11 +447,11 @@ function normCollegue(s) {
 }
 function cleCollegue(c) { return normCollegue(c && c.nom) + '|' + normCollegue(c && c.prenom); }
 // Texte collé (une personne par ligne) → lignes {nom, prenom, fonction, service, site}. Colonnes séparées par une tabulation
-// (copier depuis Excel) ou un point-virgule : Nom ; Prénom ; Fonction ; Service ; Site. Sans séparateur : « Prénom NOM » ou « NOM Prénom ».
+// (copier depuis Excel) ou un point-virgule ou une virgule : Nom ; Prénom ; Fonction ; Service ; Site. Sans séparateur : « Prénom NOM » ou « NOM Prénom ».
 function analyserListeCollegues(texte) {
   const lignes = String(texte == null ? '' : texte).split(/\r?\n/).map(l => l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
   if (!lignes.length) return [];
-  const sep = lignes.some(l => l.includes('\t')) ? '\t' : (lignes.some(l => l.includes(';')) ? ';' : null);
+  const sep = lignes.some(l => l.includes('\t')) ? '\t' : (lignes.some(l => l.includes(';')) ? ';' : (lignes.some(l => l.includes(',')) ? ',' : null));
   const sansEntete = lignes.filter((l, i) => {
     if (i !== 0 || !sep) return true;
     const c = l.split(sep).map(normCollegue);
@@ -459,7 +459,7 @@ function analyserListeCollegues(texte) {
   });
   return sansEntete.map(l => {
     if (sep) {
-      const c = l.split(sep).map(x => x.trim());
+      const c = l.split(sep).map(x => x.trim());   // virgule acceptée en dernier recours (« NOM, Prénom »)
       const np = c[1] ? { nom: c[0] || '', prenom: c[1] } : nomPrenom(c[0] || '');   // prénom absent : « Prénom NOM » dans la première colonne
       return { ...np, fonction: c[2] || '', service: c[3] || '', site: c[4] || '' };
     }
