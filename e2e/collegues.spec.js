@@ -708,8 +708,7 @@ test('Page Collègues — le modèle CSV vierge se télécharge, avec les colonn
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
   await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
-  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Télécharger le modèle CSV/ }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-modele-page]').click()]);   // visible sans ouvrir l'import
   expect(dl.suggestedFilename()).toBe('modele-import-collegues.csv');
   const contenu = require('fs').readFileSync(await dl.path(), 'utf8');
   expect(contenu).toBe('﻿Nom;Prénom;Fonction;Service;Site\r\n');

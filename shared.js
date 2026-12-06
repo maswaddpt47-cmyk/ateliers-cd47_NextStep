@@ -2986,6 +2986,11 @@ function CorbeilleCollegues({data}){
 // Dans l'onglet Corbeille, qui ne charge pas encore le suivi : une seule lecture, pas de reprise en double avec la page Collègues.
 function CorbeilleCollegueSeule(){const[d]=useSuiviData();return CE(CorbeilleCollegues,{data:d});}
 // Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
+// Modèle vierge à remplir (Excel français : point-virgule, UTF-8 avec BOM). Seul le nom est obligatoire.
+function suiviTelechargerModele(){
+  try{const blob=new Blob(['\ufeffNom;Prénom;Fonction;Service;Site\r\n'],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='modele-import-collegues.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  catch(_){if(typeof showToast==='function')showToast('❌ Téléchargement impossible',false);}
+}
 // Création d'une fiche collègue, un à la fois, avec contrôle de doublon (même nom et prénom, sauf deux années de naissance connues et différentes).
 function NouveauCollegue({data,onCree,onFerme}){
   const[v,setV]=React.useState({nom:'',prenom:'',annee:'',fonction:'',service:'',site:''});
@@ -3014,11 +3019,6 @@ function ImportCollegues({data,onCree,onFerme}){
   const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
   const badge=(t,c,b)=>CE('span',{style:{fontSize:10,fontWeight:800,color:c,background:b,borderRadius:6,padding:'1px 6px',marginLeft:6}},t);
   function analyser(){const r=rapprocherCollegues(analyserListeCollegues(texte),data.fiches);setAnalyse(r);const c={};r.forEach((x,i)=>{c[i]=x.statut==='nouveau';});setCoches(c);}
-  // Modèle vierge à remplir (Excel français : point-virgule, UTF-8 avec BOM). Seul le nom est obligatoire.
-  function telechargerModele(){
-    try{const blob=new Blob(['\ufeffNom;Prénom;Fonction;Service;Site\r\n'],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='modele-import-collegues.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-    catch(_){if(typeof showToast==='function')showToast('❌ Téléchargement impossible',false);}
-  }
   function creer(){
     const fiches=[];
     analyse.forEach((x,i)=>{if(!coches[i]||x.statut!=='nouveau')return;fiches.push({id:'sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i,nom:x.nom,prenom:x.prenom,annee:'',fonction:suiviCanon(data.fiches,'fonction',x.fonction),service:suiviCanon(data.fiches,'service',x.service),site:suiviCanon(data.fiches,'site',x.site),cree:new Date().toISOString().slice(0,10)});});
@@ -3027,7 +3027,7 @@ function ImportCollegues({data,onCree,onFerme}){
   }
   return CE('div',{'data-import-collegues':'1',style:{border:'1px solid #c7d2fe',borderRadius:8,padding:10,background:'#f8faff',margin:'0 0 10px'}},
     CE('div',{style:{fontWeight:700,fontSize:13}},'📂 Importer des collègues (CSV ou texte)'),
-    CE('button',{type:'button','data-modele':'1',style:{...bouton,background:'#e0e7ff',color:'#1e3a8a',margin:'6px 0 2px'},onClick:telechargerModele},'⬇️ Télécharger le modèle CSV vierge'),
+    CE('button',{type:'button','data-modele':'1',style:{...bouton,background:'#e0e7ff',color:'#1e3a8a',margin:'6px 0 2px'},onClick:suiviTelechargerModele},'⬇️ Télécharger le modèle CSV vierge'),
     CE('label',{style:{fontSize:13,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 8px'}},'Fichier',CE('input',{type:'file',accept:'.csv,.txt,text/csv,text/plain','aria-label':'Importer un fichier de liste',style:{display:'block',marginTop:4,width:'100%',fontSize:13},onChange:e=>{const f=e.target.files&&e.target.files[0];if(!f)return;f.arrayBuffer().then(b=>{setTexte(decoderFichierListe(b));setAnalyse(null);}).catch(()=>{if(typeof showToast==='function')showToast('❌ Fichier illisible',false);});e.target.value='';}})),
     CE('div',{'data-aide-import':'1',style:{fontSize:12,color:'#2d3748',background:'#fff',border:'1px dashed #a0aec0',borderRadius:6,padding:'6px 8px',margin:'6px 0',textAlign:'left'}},CE('b',null,'Ordre des colonnes : '),'Nom ; Prénom ; Fonction ; Service ; Site',CE('br'),'Séparateur : point-virgule, virgule ou tabulation (copié depuis Excel). Seul le nom est obligatoire.',CE('br'),'Exemple : ',CE('i',null,'DUPONT ; Alice ; Technicien ; Informatique ; Agen'),CE('br'),'Ou simplement, un par ligne : ',CE('i',null,'Alice DUPONT')),
     CE('label',{style:{fontSize:13,fontWeight:700}},'Liste des collègues',CE('textarea',{'aria-label':'Liste des collègues',rows:6,style:{...champ,marginTop:4,fontFamily:'inherit'},placeholder:'Un collègue par ligne.\nColler depuis Excel : Nom, Prénom, Fonction, Service, Site\nOu simplement : Prénom NOM',value:texte,onChange:e=>{setTexte(e.target.value);setAnalyse(null);}})),
@@ -3082,6 +3082,7 @@ function VueCollegues({entries}){
       CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
       CE('button',{type:'button',style:bouton,onClick:()=>setAjout(ajout==='fiche'?null:'fiche')},'➕ Nouveau collègue'),
       CE('button',{type:'button',style:{...bouton,background:'#e0e7ff',color:'#1e3a8a'},onClick:()=>setAjout(ajout==='import'?null:'import')},'📂 Importer (CSV / texte)'),
+      CE('button',{type:'button','data-modele-page':'1',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:suiviTelechargerModele},'⬇️ Modèle CSV vierge'),
       resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
     CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Aucune donnée de santé ni appréciation sur la personne, même dans « Suite à donner ». Les fiches se créent ici ; dans un atelier (Historique, onglet « 👥 Collègues »), on rattache les collègues déjà créés.'),
     ajout==='fiche'&&CE(NouveauCollegue,{data,onFerme:()=>setAjout(null),onCree:fi=>{ecrire({...data,fiches:data.fiches.concat([fi])});setAjout(null);if(typeof showToast==='function')showToast('✅ Fiche créée');}}),
