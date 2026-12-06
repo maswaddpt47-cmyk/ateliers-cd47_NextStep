@@ -80,6 +80,22 @@ async function ouvrirOnglet(page, baseURL, initial) {
 }
 
 const DEUX = { fiches: [{ id: 'sf_alice', nom: 'DU TEST', prenom: 'Alice', fonction: 'Agent', service: 'RH', site: 'Agen', cree: '2026-11-10' }, { id: 'sf_bob', nom: 'EXEMPLE', prenom: 'Bob', fonction: '', service: 'Social', site: '', cree: '2026-11-12' }], rattachements: [] };
+test('Volet — Collègues : une fiche datée de même nom, ligne sans date : à confirmer, décochée, rattachée seulement si cochée', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  const volet = await ouvrirOnglet(page, baseURL, { fiches: [{ id: 'sf_alice', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05', annee: '1975', fonction: '', service: 'RH', site: 'Agen', cree: '2026-11-10' }], rattachements: [] });
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
+  await volet.getByLabel('Liste des présents').fill('DU TEST Alice');
+  await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  const ligne = volet.locator('[data-ligne="a_confirmer"]');
+  await expect(ligne).toContainText('coche si c\'est la même personne');
+  await expect(ligne.locator('input')).not.toBeChecked();
+  await expect(ligne.locator('input')).toBeEnabled();
+  await ligne.locator('input').check();
+  await volet.getByRole('button', { name: /Rattacher 1 collègue/ }).click();
+  await expect(volet.locator('[data-rattache="sf_alice"]')).toHaveCount(1);
+  expect(errs).toEqual([]);
+});
 test('Volet — Collègues : liste collée, fiches retrouvées et rattachées en un geste ; un nom inconnu n\'est jamais créé', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   const etat = await serveur(page);

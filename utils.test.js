@@ -1462,6 +1462,11 @@ describe('suivi des collègues — année de naissance et valeurs suggérées (A
     const r = U.rapprocherCollegues([{ nom: 'Du Test', prenom: 'alice' }, { nom: 'exemple', prenom: 'Bob' }, { nom: 'Neuf', prenom: 'Zoé' }], fiches);
     assert.deepEqual(r.map(x => [x.statut, x.ficheId]), [['homonyme', null], ['existant', 'f3'], ['nouveau', null]]);
   });
+  it('liste collée sans date : une seule fiche datée de ce nom = « a_confirmer », jamais rattachée d\'office (06/12/2026)', () => {
+    const fiches = [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05' }, { id: 'f2', nom: 'Exemple', prenom: 'Bob' }, { id: 'f3', nom: 'Fictive', prenom: 'Zoé', annee: '1980' }];
+    const r = U.rapprocherCollegues([{ nom: 'Du Test', prenom: 'Alice' }, { nom: 'Exemple', prenom: 'Bob' }, { nom: 'Fictive', prenom: 'Zoe', naissance: '1980-01-02' }, { nom: 'Fictive', prenom: 'Zoe' }], fiches);
+    assert.deepEqual(r.map(x => [x.statut, x.ficheId]), [['a_confirmer', 'f1'], ['existant', 'f2'], ['existant', 'f3'], ['a_confirmer', 'f3']]);
+  });
   it('valeurs suggérées : sans doublon accent/casse, graphie la plus fréquente, triées ; vides ignorées', () => {
     const f = [{ service: 'RH' }, { service: 'rh' }, { service: 'RH' }, { service: 'Ressources humaines' }, { service: ' ' }, {}];
     assert.deepEqual(U.suiviValeursConnues(f, 'service'), ['Ressources humaines', 'RH']);

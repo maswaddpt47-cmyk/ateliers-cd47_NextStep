@@ -2878,7 +2878,7 @@ function SuiviCollegues({atelier}){
   const ici=data.rattachements.filter(r=>r.atelierId===idA);
   const autresAteliers=ficheId=>data.rattachements.filter(r=>r.ficheId===ficheId&&r.atelierId!==idA);
   function lancerAnalyse(){
-    const r=rapprocherCollegues(analyserListeCollegues(texte),data.fiches).map(x=>x.statut==='existant'&&ici.some(i=>i.ficheId===x.ficheId)?{...x,statut:'deja'}:x);
+    const r=rapprocherCollegues(analyserListeCollegues(texte),data.fiches).map(x=>(x.statut==='existant'||x.statut==='a_confirmer')&&ici.some(i=>i.ficheId===x.ficheId)?{...x,statut:'deja'}:x);
     setAnalyse(r);const c={};r.forEach((x,i)=>{c[i]=x.statut==='existant';});setCoches(c);
   }
   // Rattachement : la fiche DOIT exister (création et contrôle de doublon : onglet 👥 Collègues). Un nom inconnu est signalé, jamais créé ici.
@@ -2888,7 +2888,7 @@ function SuiviCollegues({atelier}){
     if(!analyse||autreRefuse())return;
     const d={fiches:[...data.fiches],rattachements:[...data.rattachements]};let n=0;
     analyse.forEach((x,i)=>{
-      if(!coches[i]||x.statut!=='existant')return;
+      if(!coches[i]||(x.statut!=='existant'&&x.statut!=='a_confirmer'))return;
       d.rattachements.push(nouveauRattachement(x.ficheId));n++;
     });
     if(!n){if(typeof showToast==='function')showToast('Aucun collègue coché',false);return;}
@@ -2939,10 +2939,11 @@ function SuiviCollegues({atelier}){
       analyse&&CE('div',{style:{marginTop:10}},
         analyse.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune ligne reconnue.'),
         analyse.map((x,i)=>CE('label',{key:i,'data-ligne':x.statut==='nouveau'?'absente':x.statut,style:{display:'flex',gap:8,alignItems:'flex-start',padding:'5px 0',borderBottom:'1px solid #e2e8f0',fontSize:13,opacity:coches[i]?1:.6,textAlign:'left',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:0}},
-          CE('input',{type:'checkbox',style:{width:18,height:18,margin:'2px 0 0',flexShrink:0},checked:!!coches[i],disabled:x.statut!=='existant',onChange:e=>setCoches(c=>({...c,[i]:e.target.checked})),'aria-label':'Rattacher '+x.nom}),
+          CE('input',{type:'checkbox',style:{width:18,height:18,margin:'2px 0 0',flexShrink:0},checked:!!coches[i],disabled:x.statut!=='existant'&&x.statut!=='a_confirmer',onChange:e=>setCoches(c=>({...c,[i]:e.target.checked})),'aria-label':'Rattacher '+x.nom}),
           CE('span',null,CE('strong',null,(x.prenom?x.prenom+' ':'')+(x.nom||'(sans nom)')),
             x.statut==='nouveau'&&badge('Fiche absente : à créer dans l\'onglet Collègues','#991b1b','#fee2e2'),
             x.statut==='existant'&&badge('Fiche trouvée ('+autresAteliers(x.ficheId).length+' autre'+(autresAteliers(x.ficheId).length>1?'s':'')+' atelier'+(autresAteliers(x.ficheId).length>1?'s':'')+')','#1e40af','#dbeafe'),
+            x.statut==='a_confirmer'&&badge('Une fiche de ce nom existe (née en '+anneeDe(ficheDe(x.ficheId))+') : coche si c\'est la même personne','#92400e','#fef3c7'),
             x.statut==='deja'&&badge('Déjà rattaché ici','#4a5568','#edf2f7'),
             x.statut==='doublon'&&badge('Doublon dans la liste','#4a5568','#edf2f7'),
             x.statut==='homonyme'&&badge('Plusieurs fiches de ce nom : rattache-la par la recherche ci-dessus','#92400e','#fef3c7'),
@@ -3062,6 +3063,7 @@ function ImportCollegues({data,onCree,onFerme}){
         CE('input',{type:'checkbox',style:{width:18,height:18,margin:'2px 0 0',flexShrink:0},checked:!!coches[i],disabled:x.statut!=='nouveau',onChange:e=>setCoches(c=>({...c,[i]:e.target.checked})),'aria-label':'Créer '+x.nom}),
         CE('span',null,CE('strong',null,(x.prenom?x.prenom+' ':'')+(x.nom||'(sans nom)')),
           x.statut==='nouveau'&&badge('Nouveau','#065f46','#d1fae5'),
+          x.statut==='a_confirmer'&&badge('Une fiche de ce nom existe (née en '+anneeDe((data.fiches.find(f=>f.id===x.ficheId))||{})+') : rien à créer si c\'est la même personne ; sinon ajoute la date de naissance','#92400e','#fef3c7'),
           x.statut==='existant'&&badge('Fiche déjà existante : rien à créer','#1e40af','#dbeafe'),
           x.statut==='doublon'&&badge('Doublon dans la liste','#4a5568','#edf2f7'),
           x.statut==='homonyme'&&badge('Plusieurs fiches de ce nom existent déjà','#92400e','#fef3c7'),

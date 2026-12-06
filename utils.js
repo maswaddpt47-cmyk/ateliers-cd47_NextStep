@@ -499,7 +499,7 @@ function nomPrenom(texte) {
   return { nom: mots[mots.length - 1], prenom: mots.slice(0, -1).join(' ') };
 }
 // Rapproche les lignes collées des fiches connues. statut : 'existant' (fiche retrouvée), 'nouveau', 'doublon' (déjà plus haut
-// dans la liste), 'incomplet' (pas de nom). memeNom : une fiche de même nom existe avec un autre prénom (homonyme possible).
+// dans la liste), 'a_confirmer' (une fiche datée de même nom, ligne sans date : à confirmer), 'incomplet' (pas de nom). memeNom : une fiche de même nom existe avec un autre prénom (homonyme possible).
 function rapprocherCollegues(lignes, fiches) {
   const parNom = new Map();
   (fiches || []).forEach(f => { const n = normCollegue(f.nom); parNom.set(n, (parNom.get(n) || 0) + 1); });
@@ -513,7 +513,12 @@ function rapprocherCollegues(lignes, fiches) {
     vues.add(cleVue);
     // Même nom et même prénom : plusieurs fiches possibles si leurs années de naissance diffèrent (homonymes).
     const candidates = (fiches || []).filter(f => cleCollegue(f) === cle && suiviMemeIdentite(f, l));
-    if (candidates.length === 1) return { ...l, statut: 'existant', ficheId: candidates[0].id, memeNom: false };
+    if (candidates.length === 1) {
+      // Ligne sans date ni année et fiche trouvée datée : on ne peut pas exclure un homonyme, la personne confirme (06/12/2026).
+      const sansDate = !String(l.naissance || '').trim() && !String(l.annee || '').trim();
+      if (sansDate && anneeDe(candidates[0])) return { ...l, statut: 'a_confirmer', ficheId: candidates[0].id, memeNom: false };
+      return { ...l, statut: 'existant', ficheId: candidates[0].id, memeNom: false };
+    }
     if (candidates.length > 1) return { ...l, statut: 'homonyme', ficheId: null, memeNom: false };
     return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
   });
