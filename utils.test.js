@@ -1512,3 +1512,44 @@ describe('analyserListeCollegues — virgule', () => {
     assert.strictEqual(analyserListeCollegues('DU TEST; Alice, Agent')[0].prenom, 'Alice, Agent');   // le point-virgule reste prioritaire
   });
 });
+
+describe('naissance et identité (AG-077)', () => {
+  const { naissanceValide, naissanceDepuisTexte, suiviMemeIdentite, suiviContactRaison, suiviCsvGdin, analyserListeCollegues, rapprocherCollegues } = require('./utils.js');
+  it('naissanceValide : date réelle depuis 1940, pas dans le futur', () => {
+    assert.equal(naissanceValide(''), true);
+    assert.equal(naissanceValide('1975-03-05'), true);
+    assert.equal(naissanceValide('1975-02-30'), false);
+    assert.equal(naissanceValide('1930-01-01'), false);
+    assert.equal(naissanceValide('2999-01-01'), false);
+    assert.equal(naissanceValide('05/03/1975'), false);
+  });
+  it('naissanceDepuisTexte : JJ/MM/AAAA et variantes → ISO, sinon vide', () => {
+    assert.equal(naissanceDepuisTexte('5/3/1980'), '1980-03-05');
+    assert.equal(naissanceDepuisTexte('05.03.1980'), '1980-03-05');
+    assert.equal(naissanceDepuisTexte('31/02/1980'), '');
+    assert.equal(naissanceDepuisTexte('n/a'), '');
+  });
+  it('suiviMemeIdentite : dates connues et différentes = deux personnes ; date contre année seule : on compare les années', () => {
+    const a = { nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05' };
+    assert.equal(suiviMemeIdentite(a, { nom: 'du test', prenom: 'ALICE', naissance: '1975-03-06' }), false);
+    assert.equal(suiviMemeIdentite(a, { nom: 'du test', prenom: 'ALICE', naissance: '1975-03-05' }), true);
+    assert.equal(suiviMemeIdentite(a, { nom: 'du test', prenom: 'ALICE', annee: '1975' }), true);
+    assert.equal(suiviMemeIdentite(a, { nom: 'du test', prenom: 'ALICE', annee: '1990' }), false);
+    assert.equal(suiviMemeIdentite(a, { nom: 'du test', prenom: 'ALICE' }), true);
+  });
+  it('suiviContactRaison : téléphone et mail contrôlés, adresse libre', () => {
+    assert.equal(suiviContactRaison({ telephone: '06 12 34 56 78', mail: 'a@exemple.fr', adresse: 'x' }), '');
+    assert.match(suiviContactRaison({ telephone: 'abc' }), /Téléphone/);
+    assert.match(suiviContactRaison({ mail: 'pas-un-mail' }), /Mail/);
+  });
+  it('analyserListeCollegues : colonnes 6 à 9 lues ; rapprocherCollegues sépare deux homonymes de dates différentes', () => {
+    const l = analyserListeCollegues('DU TEST;Alice;;;;15/06/1990;0611;a@b.fr;1 rue X')[0];
+    assert.deepEqual([l.naissance, l.telephone, l.mail, l.adresse], ['1990-06-15', '0611', 'a@b.fr', '1 rue X']);
+    const r = rapprocherCollegues([l], [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05' }]);
+    assert.equal(r[0].statut, 'nouveau');
+  });
+  it('suiviCsvGdin : date en JJ/MM/AAAA et contacts de l\'appareil', () => {
+    const csv = suiviCsvGdin({ fiches: [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05', fonction: 'Agent', service: 'RH', site: 'Agen' }], rattachements: [] }, { f1: { telephone: '06', mail: 'a@b.fr', adresse: '1 rue X' } });
+    assert.equal(csv.split('\r\n')[1], '"DU TEST";"Alice";"05/03/1975";"06";"a@b.fr";"1 rue X";"Agent";"RH";"Agen"');
+  });
+});

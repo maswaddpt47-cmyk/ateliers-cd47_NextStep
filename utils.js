@@ -461,7 +461,10 @@ function analyserListeCollegues(texte) {
     if (sep) {
       const c = l.split(sep).map(x => x.trim());   // virgule acceptée en dernier recours (« NOM, Prénom »)
       const np = c[1] ? { nom: c[0] || '', prenom: c[1] } : nomPrenom(c[0] || '');   // prénom absent : « Prénom NOM » dans la première colonne
-      return { ...np, fonction: c[2] || '', service: c[3] || '', site: c[4] || '' };
+      const plus = {};   // colonnes facultatives 6 à 9 (AG-077) : seulement si renseignées
+      const naiss = naissanceDepuisTexte(c[5]); if (naiss) plus.naissance = naiss;
+      if (c[6]) plus.telephone = c[6]; if (c[7]) plus.mail = c[7]; if (c[8]) plus.adresse = c[8];
+      return { ...np, fonction: c[2] || '', service: c[3] || '', site: c[4] || '', ...plus };
     }
     return { ...nomPrenom(l), fonction: '', service: '', site: '' };
   });
@@ -483,10 +486,11 @@ function rapprocherCollegues(lignes, fiches) {
   return (lignes || []).map(l => {
     const cle = cleCollegue(l);
     if (!normCollegue(l.nom)) return { ...l, statut: 'incomplet', ficheId: null, memeNom: false };
-    if (vues.has(cle)) return { ...l, statut: 'doublon', ficheId: null, memeNom: false };
-    vues.add(cle);
+    const cleVue = cle + '|' + (l.naissance || '');   // deux homonymes de dates différentes ne sont pas un doublon
+    if (vues.has(cleVue)) return { ...l, statut: 'doublon', ficheId: null, memeNom: false };
+    vues.add(cleVue);
     // Même nom et même prénom : plusieurs fiches possibles si leurs années de naissance diffèrent (homonymes).
-    const candidates = (fiches || []).filter(f => cleCollegue(f) === cle);
+    const candidates = (fiches || []).filter(f => cleCollegue(f) === cle && suiviMemeIdentite(f, l));
     if (candidates.length === 1) return { ...l, statut: 'existant', ficheId: candidates[0].id, memeNom: false };
     if (candidates.length > 1) return { ...l, statut: 'homonyme', ficheId: null, memeNom: false };
     return { ...l, statut: 'nouveau', ficheId: null, memeNom: (parNom.get(normCollegue(l.nom)) || 0) > 0 };
@@ -498,11 +502,48 @@ function anneeNaissanceValide(v, anneeCourante) {
   if (t === '') return true;
   return /^\d{4}$/.test(t) && +t >= 1940 && +t <= (anneeCourante || new Date().getFullYear());
 }
-// Même nom et même prénom, et les années ne s'excluent pas : deux fiches sont en conflit sauf si les deux années sont connues et différentes.
+// Date de naissance facultative (AAAA-MM-JJ, date réelle, 1940 à aujourd'hui). '' = non renseignée. AG-077, 06/12/2026.
+function naissanceValide(v, aujourdhui) {
+  const t = String(v == null ? '' : v).trim();
+  if (t === '') return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m) return false;
+  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (dt.getUTCFullYear() !== +m[1] || dt.getUTCMonth() !== +m[2] - 1 || dt.getUTCDate() !== +m[3]) return false;
+  return +m[1] >= 1940 && t <= (aujourdhui || new Date().toISOString().slice(0, 10));
+}
+// « JJ/MM/AAAA » (ou « AAAA-MM-JJ ») → « AAAA-MM-JJ » ; '' si illisible ou invalide.
+function naissanceDepuisTexte(v) {
+  const t = String(v == null ? '' : v).trim();
+  const m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t);
+  const iso = m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : t;
+  return naissanceValide(iso) ? iso : '';
+}
+function anneeDe(f) { return String((f && f.annee) || '').trim() || String((f && f.naissance) || '').slice(0, 4); }
+// Même nom et même prénom, et rien ne les distingue : deux fiches sont en conflit sauf si les deux dates de naissance sont
+// connues et différentes ou, à défaut, si les deux années sont connues et différentes (règle d'identité, AG-077).
 function suiviMemeIdentite(a, b) {
   if (cleCollegue(a) !== cleCollegue(b)) return false;
-  const x = String(a.annee || '').trim(), y = String(b.annee || '').trim();
+  const na = String(a.naissance || '').trim(), nb = String(b.naissance || '').trim();
+  if (na && nb) return na === nb;
+  const x = anneeDe(a), y = anneeDe(b);
   return !(x && y && x !== y);
+}
+// Contacts d'une fiche (téléphone, mail, adresse) : jamais envoyés au serveur (AG-077, option A). Renvoie la raison d'un refus, ou ''.
+function suiviContactRaison(c) {
+  const tel = String((c && c.telephone) || '').trim(), mail = String((c && c.mail) || '').trim();
+  if (tel && !(/^[0-9 +().\-]{6,20}$/.test(tel))) return 'Téléphone : chiffres, espaces, + ( ) . - seulement (6 à 20 caractères).';
+  if (mail && !(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail) && mail.length <= 120)) return 'Mail : adresse invalide.';
+  return '';
+}
+// Export pour GDIN (local uniquement) : une ligne par fiche, avec ses contacts conservés sur l'appareil.
+function suiviCsvGdin(d, contacts) {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const c = contacts || {};
+  const jjmmaaaa = n => /^\d{4}-\d{2}-\d{2}$/.test(n || '') ? n.slice(8) + '/' + n.slice(5, 7) + '/' + n.slice(0, 4) : '';
+  const lignes = [['Nom', 'Prénom', 'Date de naissance', 'Téléphone', 'Mail', 'Adresse', 'Fonction', 'Service', 'Site'].map(q).join(';')];
+  suiviResume(d).forEach(f => { const k = c[f.id] || {}; lignes.push([f.nom, f.prenom, jjmmaaaa(f.naissance), k.telephone, k.mail, k.adresse, f.fonction, f.service, f.site].map(q).join(';')); });
+  return lignes.join('\r\n');
 }
 // Valeurs déjà utilisées pour un champ (service, site, fonction), sans accent ni casse, la graphie la plus fréquente d'abord.
 // Clé d'équivalence d'une graphie : casse, accents et espaces seulement (« Pôle A/B » reste différent de « Pôle A B »).
@@ -594,14 +635,15 @@ function suiviRetirerRattachement(d, id) { return { ...d, rattachements: d.ratta
 function suiviRaisonRefusFiche(d, id, champs) {
   const cible = { ...(d.fiches.find(f => f.id === id) || {}), ...champs };
   if (!normCollegue(cible.nom)) return 'Le nom est obligatoire.';
+  if (!naissanceValide(cible.naissance)) return 'La date de naissance n\'est pas valide (JJ/MM/AAAA, depuis 1940), ou reste vide.';
   if (!anneeNaissanceValide(cible.annee)) return 'L\'année de naissance compte 4 chiffres (1940 à l\'année en cours), ou reste vide.';
-  return d.fiches.some(f => f.id !== id && suiviMemeIdentite(f, cible)) ? 'Une autre fiche porte déjà ce nom et ce prénom : pour deux homonymes, renseigne l\'année de naissance des deux.' : '';
+  return d.fiches.some(f => f.id !== id && suiviMemeIdentite(f, cible)) ? 'Une autre fiche porte déjà ce nom et ce prénom : pour deux homonymes, renseigne la date de naissance des deux.' : '';
 }
 // Différence entre deux états du suivi (AG-076) : les opérations à envoyer au serveur pour passer de `avant` à `apres`.
 // Fiches d'abord (un passage a besoin de sa fiche), suppressions ensuite ; supprimer une fiche emporte ses passages côté serveur.
 function suiviDiff(avant, apres) {
   const A = avant || { fiches: [], rattachements: [] }, B = apres || { fiches: [], rattachements: [] };
-  const champsF = ['nom', 'prenom', 'annee', 'fonction', 'service', 'site', 'cree'];
+  const champsF = ['nom', 'prenom', 'annee', 'naissance', 'fonction', 'service', 'site', 'cree'];
   const normF = f => champsF.map(k => String(f[k] == null ? '' : f[k])).join('\u0001');
   const normR = r => JSON.stringify([r.ficheId, r.atelierId, r.date, r.outils || [], r.nature, +r.minutes || 0, r.resolu, r.suite || '', r.autre || '', r.commentaire || '', r.suiteClose === true ? 1 : r.suiteClose === false ? 0 : null]);
   const fa = new Map((A.fiches || []).map(f => [f.id, f])), ra = new Map((A.rattachements || []).map(r => [r.id, r]));
@@ -1502,6 +1544,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, suiviMemeIdentite, cleGraphie, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, naissanceValide, naissanceDepuisTexte, suiviContactRaison, suiviCsvGdin, suiviMemeIdentite, cleGraphie, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }

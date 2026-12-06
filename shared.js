@@ -2748,6 +2748,19 @@ const SUIVI_CLE_FILE='suivi_collegues_file_v1', SUIVI_CLE_REPRISE='suivi_collegu
 // de l'autre et n'envoient pas ses opérations en attente. Identité = personne connectée (gs_moi), sans casse ni espaces de bord.
 function suiviMoi(){let m='';try{m=String((window.authToken&&window.authToken.getMoi&&window.authToken.getMoi())||'').trim().toLowerCase();}catch(_){}return m;}
 function suiviCle(base,m){return base+':'+(m===undefined?suiviMoi():m);}
+// Contacts d'une fiche (téléphone, mail, adresse) : stockés SUR CET APPAREIL seulement, par compte, jamais envoyés au serveur
+// (AG-077, option A : ils servent à ouvrir la fiche dans GDIN). Alignés sur la conservation : une fiche disparue du serveur et de la Corbeille perd ses contacts.
+const SUIVI_CLE_CONTACTS='suivi_contacts_v1';
+function suiviContacts(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_CONTACTS,m))||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch(_){return{};}}
+function suiviContactsEcrire(c,m){try{localStorage.setItem(suiviCle(SUIVI_CLE_CONTACTS,m),JSON.stringify(c));return true;}catch(_){return false;}}
+function suiviContactPoser(id,k,m){const c=suiviContacts(m);if(k&&(k.telephone||k.mail||k.adresse))c[id]={telephone:(k.telephone||'').trim(),mail:(k.mail||'').trim(),adresse:(k.adresse||'').trim()};else delete c[id];return suiviContactsEcrire(c,m);}
+function suiviContactsAligner(srv,m){try{const c=suiviContacts(m),gardes=new Set((srv.fiches||[]).map(f=>f.id).concat((srv.corbeille||[]).map(f=>f.id)));let change=false;Object.keys(c).forEach(id=>{if(!gardes.has(id)){delete c[id];change=true;}});if(change)suiviContactsEcrire(c,m);}catch(_){}}
+const SUIVI_CHAMPS_IDENTITE=[['nom','Nom'],['prenom','Prénom'],['naissance','Date de naissance (facultatif)'],['fonction','Fonction'],['service','Service'],['site','Site']];
+const SUIVI_CHAMPS_CONTACT=[['telephone','Téléphone (facultatif)'],['mail','Mail (facultatif)'],['adresse','Adresse (facultatif)']];
+function suiviChampFiche(k,l,valeur,onChange,suffixe,champ,lib){
+  return CE('label',{key:k,style:lib},l,CE('input',{style:champ,value:valeur||'',type:k==='naissance'?'date':k==='telephone'?'tel':k==='mail'?'email':'text',min:k==='naissance'?'1940-01-01':undefined,max:k==='naissance'?new Date().toISOString().slice(0,10):undefined,maxLength:k==='telephone'?20:k==='mail'?120:k==='adresse'?200:undefined,list:['fonction','service','site'].includes(k)?'suivi-'+k:undefined,autoComplete:'off','aria-label':l.replace(' (facultatif)','')+' '+suffixe,onChange:e=>onChange(k,e.target.value)}));
+}
+const SUIVI_NOTE_CONTACTS='Téléphone, mail et adresse restent sur cet appareil : ils ne sont jamais envoyés au serveur et les autres conseillers ne les voient pas. Ils servent à ouvrir la fiche dans GDIN (bouton « Export GDIN »).';
 function suiviLire(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_LOCALE,m))||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
 function suiviFile(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_FILE,m))||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
 function suiviEcrireCopie(d,m){try{localStorage.setItem(suiviCle(SUIVI_CLE_LOCALE,m),JSON.stringify(d));return true;}catch(_){return false;}}
@@ -2820,7 +2833,7 @@ async function suiviCharger(){
       try{localStorage.removeItem(SUIVI_CLE_FILE);localStorage.removeItem(SUIVI_CLE_LOCALE);localStorage.setItem(SUIVI_CLE_REPRISE,'1');}catch(_){}
       if(reprise.length){await suiviVider();return suiviMoi()===m?suiviLire(m):null;}
     }
-    suiviEcrireCopie(srv,m);
+    suiviEcrireCopie(srv,m);suiviContactsAligner(srv,m);
     return srv;
   }catch(_){return null;}
 }
@@ -2987,25 +3000,31 @@ function CorbeilleCollegues({data}){
 function CorbeilleCollegueSeule(){const[d]=useSuiviData();return CE(CorbeilleCollegues,{data:d});}
 // Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
 // Modèle vierge à remplir (Excel français : point-virgule, UTF-8 avec BOM). Seul le nom est obligatoire.
+function suiviTelechargerGdin(data){
+  try{const blob=new Blob(['\ufeff'+suiviCsvGdin(data,suiviContacts())],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='export-gdin-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  catch(_){if(typeof showToast==='function')showToast('❌ Export impossible',false);}
+}
 function suiviTelechargerModele(){
-  try{const blob=new Blob(['\ufeffNom;Prénom;Fonction;Service;Site\r\n'],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='modele-import-collegues.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  try{const blob=new Blob(['\ufeffNom;Prénom;Fonction;Service;Site;Date de naissance (JJ/MM/AAAA);Téléphone;Mail;Adresse\r\n'],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='modele-import-collegues.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   catch(_){if(typeof showToast==='function')showToast('❌ Téléchargement impossible',false);}
 }
 // Création d'une fiche collègue, un à la fois, avec contrôle de doublon (même nom et prénom, sauf deux années de naissance connues et différentes).
 function NouveauCollegue({data,onCree,onFerme}){
-  const[v,setV]=React.useState({nom:'',prenom:'',annee:'',fonction:'',service:'',site:''});
+  const[v,setV]=React.useState({nom:'',prenom:'',naissance:'',fonction:'',service:'',site:'',telephone:'',mail:'',adresse:''});
   const[raison,setRaison]=React.useState('');
   const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box',marginTop:2};
   const lib={fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 2px',textAlign:'left'};
   const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
   function creer(){
-    const r=suiviRaisonRefusFiche(data,'sf_nouvelle',v);setRaison(r);if(r)return;
-    const fiche={id:'sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:v.nom.trim(),prenom:v.prenom.trim(),annee:String(v.annee||'').trim(),fonction:suiviCanon(data.fiches,'fonction',v.fonction),service:suiviCanon(data.fiches,'service',v.service),site:suiviCanon(data.fiches,'site',v.site),cree:new Date().toISOString().slice(0,10)};
-    onCree(fiche);
+    const r=suiviRaisonRefusFiche(data,'sf_nouvelle',{...v,annee:''})||suiviContactRaison(v);setRaison(r);if(r)return;
+    const fiche={id:'sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:v.nom.trim(),prenom:v.prenom.trim(),annee:v.naissance?v.naissance.slice(0,4):'',naissance:v.naissance||'',fonction:suiviCanon(data.fiches,'fonction',v.fonction),service:suiviCanon(data.fiches,'service',v.service),site:suiviCanon(data.fiches,'site',v.site),cree:new Date().toISOString().slice(0,10)};
+    onCree(fiche,{telephone:v.telephone,mail:v.mail,adresse:v.adresse});
   }
   return CE('div',{'data-nouveau-collegue':'1',style:{border:'1px solid #c7d2fe',background:'#f8faff',borderRadius:8,padding:10,margin:'0 0 10px'}},
     CE('div',{style:{fontWeight:700,fontSize:13}},'➕ Nouveau collègue'),
-    [['nom','Nom'],['prenom','Prénom'],['annee','Année de naissance (facultatif)'],['fonction','Fonction'],['service','Service'],['site','Site']].map(([k,l])=>CE('label',{key:k,style:lib},l,CE('input',{style:champ,value:v[k],inputMode:k==='annee'?'numeric':undefined,maxLength:k==='annee'?4:undefined,placeholder:k==='annee'?'ex : 1975':undefined,list:['fonction','service','site'].includes(k)?'suivi-'+k:undefined,autoComplete:'off','aria-label':l.replace(' (facultatif)','')+' du nouveau collègue',onChange:e=>{setV(o=>({...o,[k]:e.target.value}));setRaison('');}}))),
+    SUIVI_CHAMPS_IDENTITE.map(([k,l])=>suiviChampFiche(k,l,v[k],(kk,x)=>{setV(o=>({...o,[kk]:x}));setRaison('');},'du nouveau collègue',champ,lib)),
+    CE('p',{style:{fontSize:11,color:'#92400e',margin:'8px 0 0',textAlign:'left'}},SUIVI_NOTE_CONTACTS),
+    SUIVI_CHAMPS_CONTACT.map(([k,l])=>suiviChampFiche(k,l,v[k],(kk,x)=>{setV(o=>({...o,[kk]:x}));setRaison('');},'du nouveau collègue',champ,lib)),
     ['fonction','service','site'].map(k=>CE('datalist',{key:k,id:'suivi-'+k},suiviValeursConnues(data.fiches,k).map(x=>CE('option',{key:x,value:x})))),
     raison&&CE('p',{role:'alert',style:{color:'#c53030',fontSize:12,margin:'6px 0 0'}},raison),
     CE('div',{style:{display:'flex',gap:8,marginTop:8}},CE('button',{type:'button',style:bouton,onClick:creer},'Créer la fiche'),CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:onFerme},'Annuler')));
@@ -3020,16 +3039,16 @@ function ImportCollegues({data,onCree,onFerme}){
   const badge=(t,c,b)=>CE('span',{style:{fontSize:10,fontWeight:800,color:c,background:b,borderRadius:6,padding:'1px 6px',marginLeft:6}},t);
   function analyser(){const r=rapprocherCollegues(analyserListeCollegues(texte),data.fiches);setAnalyse(r);const c={};r.forEach((x,i)=>{c[i]=x.statut==='nouveau';});setCoches(c);}
   function creer(){
-    const fiches=[];
-    analyse.forEach((x,i)=>{if(!coches[i]||x.statut!=='nouveau')return;fiches.push({id:'sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i,nom:x.nom,prenom:x.prenom,annee:'',fonction:suiviCanon(data.fiches,'fonction',x.fonction),service:suiviCanon(data.fiches,'service',x.service),site:suiviCanon(data.fiches,'site',x.site),cree:new Date().toISOString().slice(0,10)});});
+    const fiches=[],contacts=[];
+    analyse.forEach((x,i)=>{if(!coches[i]||x.statut!=='nouveau')return;contacts.push({telephone:suiviContactRaison({telephone:x.telephone})?'':x.telephone||'',mail:suiviContactRaison({mail:x.mail})?'':x.mail||'',adresse:x.adresse||''});fiches.push({id:'sf_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i,nom:x.nom,prenom:x.prenom,annee:x.naissance?x.naissance.slice(0,4):'',naissance:x.naissance||'',fonction:suiviCanon(data.fiches,'fonction',x.fonction),service:suiviCanon(data.fiches,'service',x.service),site:suiviCanon(data.fiches,'site',x.site),cree:new Date().toISOString().slice(0,10)});});
     if(!fiches.length){if(typeof showToast==='function')showToast('Aucune fiche à créer',false);return;}
-    onCree(fiches);
+    onCree(fiches,contacts);
   }
   return CE('div',{'data-import-collegues':'1',style:{border:'1px solid #c7d2fe',borderRadius:8,padding:10,background:'#f8faff',margin:'0 0 10px'}},
     CE('div',{style:{fontWeight:700,fontSize:13}},'📂 Importer des collègues (CSV ou texte)'),
     CE('button',{type:'button','data-modele':'1',style:{...bouton,background:'#e0e7ff',color:'#1e3a8a',margin:'6px 0 2px'},onClick:suiviTelechargerModele},'⬇️ Télécharger le modèle CSV vierge'),
     CE('label',{style:{fontSize:13,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 8px'}},'Fichier',CE('input',{type:'file',accept:'.csv,.txt,text/csv,text/plain','aria-label':'Importer un fichier de liste',style:{display:'block',marginTop:4,width:'100%',fontSize:13},onChange:e=>{const f=e.target.files&&e.target.files[0];if(!f)return;f.arrayBuffer().then(b=>{setTexte(decoderFichierListe(b));setAnalyse(null);}).catch(()=>{if(typeof showToast==='function')showToast('❌ Fichier illisible',false);});e.target.value='';}})),
-    CE('div',{'data-aide-import':'1',style:{fontSize:12,color:'#2d3748',background:'#fff',border:'1px dashed #a0aec0',borderRadius:6,padding:'6px 8px',margin:'6px 0',textAlign:'left'}},CE('b',null,'Ordre des colonnes : '),'Nom ; Prénom ; Fonction ; Service ; Site',CE('br'),'Séparateur : point-virgule, virgule ou tabulation (copié depuis Excel). Seul le nom est obligatoire.',CE('br'),'Exemple : ',CE('i',null,'DUPONT ; Alice ; Technicien ; Informatique ; Agen'),CE('br'),'Ou simplement, un par ligne : ',CE('i',null,'Alice DUPONT')),
+    CE('div',{'data-aide-import':'1',style:{fontSize:12,color:'#2d3748',background:'#fff',border:'1px dashed #a0aec0',borderRadius:6,padding:'6px 8px',margin:'6px 0',textAlign:'left'}},CE('b',null,'Ordre des colonnes : '),'Nom ; Prénom ; Fonction ; Service ; Site ; Date de naissance (JJ/MM/AAAA) ; Téléphone ; Mail ; Adresse',CE('br'),'Séparateur : point-virgule, virgule ou tabulation (copié depuis Excel). Seul le nom est obligatoire.',CE('br'),'Exemple : ',CE('i',null,'DUPONT ; Alice ; Technicien ; Informatique ; Agen ; 05/03/1980 ; 0612345678 ; alice@exemple.fr ; 1 rue de la Paix, Agen'),CE('br'),'Téléphone, mail et adresse restent sur cet appareil (jamais envoyés au serveur).',CE('br'),'Ou simplement, un par ligne : ',CE('i',null,'Alice DUPONT')),
     CE('label',{style:{fontSize:13,fontWeight:700}},'Liste des collègues',CE('textarea',{'aria-label':'Liste des collègues',rows:6,style:{...champ,marginTop:4,fontFamily:'inherit'},placeholder:'Un collègue par ligne.\nColler depuis Excel : Nom, Prénom, Fonction, Service, Site\nOu simplement : Prénom NOM',value:texte,onChange:e=>{setTexte(e.target.value);setAnalyse(null);}})),
     CE('div',{style:{marginTop:8,display:'flex',gap:8}},CE('button',{type:'button',style:bouton,onClick:analyser,disabled:!texte.trim()},'Analyser la liste'),CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:onFerme},'Annuler')),
     analyse&&CE('div',{style:{marginTop:10}},
@@ -3061,11 +3080,12 @@ function VueCollegues({entries}){
   const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
   const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
   const lib={fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'6px 0 2px',textAlign:'left'};
-  function ouvrir(f){if(ouverte===f.id){setOuverte(null);return;}setOuverte(f.id);setEdit(null);setRaison('');setIdent({nom:f.nom,prenom:f.prenom,annee:f.annee||'',fonction:f.fonction,service:f.service,site:f.site});}
+  function ouvrir(f){if(ouverte===f.id){setOuverte(null);return;}setOuverte(f.id);setEdit(null);setRaison('');const k=suiviContacts()[f.id]||{};setIdent({nom:f.nom,prenom:f.prenom,annee:f.naissance?'':(f.annee||''),naissance:f.naissance||'',fonction:f.fonction,service:f.service,site:f.site,telephone:k.telephone||'',mail:k.mail||'',adresse:k.adresse||''});}
   function enregistrerFiche(id){
-    const r=suiviRaisonRefusFiche(data,id,ident);setRaison(r);
+    const r=suiviRaisonRefusFiche(data,id,ident)||suiviContactRaison(ident);setRaison(r);
     if(r)return;
-    ecrire(suiviMajFiche(data,id,{nom:ident.nom.trim(),prenom:ident.prenom.trim(),annee:String(ident.annee||'').trim(),fonction:suiviCanon(data.fiches,'fonction',ident.fonction),service:suiviCanon(data.fiches,'service',ident.service),site:suiviCanon(data.fiches,'site',ident.site)}));
+    suiviContactPoser(id,ident);
+    ecrire(suiviMajFiche(data,id,{nom:ident.nom.trim(),prenom:ident.prenom.trim(),annee:ident.naissance?ident.naissance.slice(0,4):String(ident.annee||'').trim(),naissance:ident.naissance||'',fonction:suiviCanon(data.fiches,'fonction',ident.fonction),service:suiviCanon(data.fiches,'service',ident.service),site:suiviCanon(data.fiches,'site',ident.site)}));
     if(typeof showToast==='function')showToast('✅ Fiche enregistrée');
   }
   function supprimerFiche(f){
@@ -3082,11 +3102,12 @@ function VueCollegues({entries}){
       CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
       CE('button',{type:'button',style:bouton,onClick:()=>setAjout(ajout==='fiche'?null:'fiche')},'➕ Nouveau collègue'),
       CE('button',{type:'button',style:{...bouton,background:'#e0e7ff',color:'#1e3a8a'},onClick:()=>setAjout(ajout==='import'?null:'import')},'📂 Importer (CSV / texte)'),
+      CE('button',{type:'button','data-export-gdin':'1',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:()=>suiviTelechargerGdin(data)},'⬇️ Export GDIN'),
       CE('button',{type:'button','data-modele-page':'1',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:suiviTelechargerModele},'⬇️ Modèle CSV vierge'),
       resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
     CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Aucune donnée de santé ni appréciation sur la personne, même dans « Suite à donner ». Les fiches se créent ici ; dans un atelier (Historique, onglet « 👥 Collègues »), on rattache les collègues déjà créés.'),
-    ajout==='fiche'&&CE(NouveauCollegue,{data,onFerme:()=>setAjout(null),onCree:fi=>{ecrire({...data,fiches:data.fiches.concat([fi])});setAjout(null);if(typeof showToast==='function')showToast('✅ Fiche créée');}}),
-    ajout==='import'&&CE(ImportCollegues,{data,onFerme:()=>setAjout(null),onCree:fs=>{ecrire({...data,fiches:data.fiches.concat(fs)});setAjout(null);if(typeof showToast==='function')showToast('✅ '+fs.length+' fiche'+(fs.length>1?'s':'')+' créée'+(fs.length>1?'s':''));}}),
+    ajout==='fiche'&&CE(NouveauCollegue,{data,onFerme:()=>setAjout(null),onCree:(fi,k)=>{suiviContactPoser(fi.id,k);ecrire({...data,fiches:data.fiches.concat([fi])});setAjout(null);if(typeof showToast==='function')showToast('✅ Fiche créée');}}),
+    ajout==='import'&&CE(ImportCollegues,{data,onFerme:()=>setAjout(null),onCree:(fs,ks)=>{(ks||[]).forEach((k,i)=>suiviContactPoser(fs[i].id,k));ecrire({...data,fiches:data.fiches.concat(fs)});setAjout(null);if(typeof showToast==='function')showToast('✅ '+fs.length+' fiche'+(fs.length>1?'s':'')+' créée'+(fs.length>1?'s':''));}}),
     resume.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucune fiche pour l\'instant.'),
     resume.length>0&&CE('div',null,
       CE('div',{style:{display:'flex',gap:12,flexWrap:'wrap',fontSize:13,marginBottom:8}},
@@ -3107,7 +3128,10 @@ function VueCollegues({entries}){
             CE('button',{type:'button',style:bouton,onClick:()=>enregistrerFiche(f.id)},'Enregistrer la fiche'),
             CE('button',{type:'button',style:{...bouton,background:'#fee2e2',color:'#991b1b'},onClick:()=>supprimerFiche(f)},'🗑️ Supprimer la fiche')),
           CE('div',{style:{display:'grid',gridTemplateColumns:'1fr',gap:2}},
-            [['nom','Nom'],['prenom','Prénom'],['annee','Année de naissance (facultatif)'],['fonction','Fonction'],['service','Service'],['site','Site']].map(([k,l])=>CE('label',{key:k,style:lib},l,CE('input',{style:{...champ,marginTop:2},value:ident[k]||'',inputMode:k==='annee'?'numeric':undefined,maxLength:k==='annee'?4:undefined,placeholder:k==='annee'?'ex : 1975':undefined,list:['fonction','service','site'].includes(k)?'suivi-'+k:undefined,autoComplete:'off','aria-label':l.replace(' (facultatif)','')+' de la fiche',onChange:e=>setIdent(v=>({...v,[k]:e.target.value}))}))),
+            SUIVI_CHAMPS_IDENTITE.map(([k,l])=>suiviChampFiche(k,l,ident[k],(kk,x)=>setIdent(o=>({...o,[kk]:x})),'de la fiche',{...champ,marginTop:2},lib)),
+            ident.annee&&!ident.naissance&&CE('p',{style:{fontSize:11,color:'#718096',margin:'2px 0 0',textAlign:'left'}},'Année connue : '+ident.annee+' (saisis la date complète pour la remplacer).'),
+            CE('p',{style:{fontSize:11,color:'#92400e',margin:'8px 0 0',textAlign:'left'}},SUIVI_NOTE_CONTACTS),
+            SUIVI_CHAMPS_CONTACT.map(([k,l])=>suiviChampFiche(k,l,ident[k],(kk,x)=>setIdent(o=>({...o,[kk]:x})),'de la fiche',{...champ,marginTop:2},lib)),
             ['fonction','service','site'].map(k=>CE('datalist',{key:k,id:'suivi-'+k},suiviValeursConnues(data.fiches,k).map(v=>CE('option',{key:v,value:v}))))),
           raison&&CE('p',{role:'alert',style:{color:'#c53030',fontSize:12,margin:'6px 0 0'}},raison),
           CE('h4',{style:{margin:'14px 0 6px',fontSize:13}},'Ateliers rattachés ('+f.nbAteliers+')'),
