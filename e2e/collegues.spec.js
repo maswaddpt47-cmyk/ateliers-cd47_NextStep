@@ -381,7 +381,7 @@ test('Page Collègues — import d\'un fichier CSV (UTF-8, puis Excel) : les fic
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
   await ouvrirPage(page, baseURL, DEUX);
-  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  await page.getByRole('button', { name: /Importer masque de saisie/ }).click();
   const zone = page.getByLabel('Liste des collègues');
   const csv = 'Nom;Prénom;Fonction;Service;Site\nDU TEST;Alice;Assistante;RH;Agen\nEMERY;Éléonore;Gestionnaire;Finances;Nérac\n;Julie;Agent;Routes;Agen\n';
   await page.getByLabel('Importer un fichier de liste').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(csv, 'utf8')]) });
@@ -709,7 +709,7 @@ test('Import — l\'ordre des colonnes reste affiché pendant la saisie ; la vir
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
   await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
-  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  await page.getByRole('button', { name: /Importer masque de saisie/ }).click();
   const zone = page.getByLabel('Liste des collègues');
   await zone.click(); await zone.fill('DU TEST, Alice, Agent');
   await expect(page.locator('[data-aide-import]')).toContainText('Nom ; Prénom ; Fonction ; Service ; Site');   // l'aide ne disparaît pas à la saisie
@@ -723,8 +723,9 @@ test('Page Collègues — le modèle CSV vierge se télécharge, avec les colonn
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
   await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  await page.mouse.move(900, 500); await page.waitForTimeout(600);   // la barre latérale se replie : sinon elle recouvre le bouton
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-modele-page]').click()]);   // visible sans ouvrir l'import
-  expect(dl.suggestedFilename()).toBe('modele-import-collegues.csv');
+  expect(dl.suggestedFilename()).toBe('masque-de-saisie-vierge.csv');
   const contenu = require('fs').readFileSync(await dl.path(), 'utf8');
   expect(contenu.replace(/^\ufeff/, '')).toBe('Nom;Prénom;Fonction;Service;Site;Date de naissance (JJ/MM/AAAA);Téléphone;Mail;Adresse\r\n');
   expect(errs).toEqual([]);
@@ -735,7 +736,7 @@ test('Import — date de naissance, téléphone, mail, adresse : la date départ
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   const etat = await serveur(page);
   await ouvrirPage(page, baseURL, AVEC_DATE);
-  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  await page.getByRole('button', { name: /Importer masque de saisie/ }).click();
   await page.getByLabel('Liste des collègues').fill('DU TEST;Alice;;;;05/03/1975;0600000000;a1@exemple.fr;1 rue A\nDU TEST;Alice;Agent;;;15/06/1990;0611223344;alice2@exemple.fr;2 rue Fictive, Agen\nFICTIF;Claire;;;;;;mauvais-mail;');
   await page.getByRole('button', { name: 'Analyser la liste' }).click();
   await expect(page.locator('[data-import-collegues] [data-ligne="existant"]')).toHaveCount(1);   // même date : même personne
@@ -769,7 +770,7 @@ test('Import — un export GDIN réimporté est lu par ses en-têtes : rien de p
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   const etat = await serveur(page);
   await ouvrirPage(page, baseURL, AVEC_DATE);
-  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  await page.getByRole('button', { name: /Importer masque de saisie/ }).click();
   const gdin = '"Nom";"Prénom";"Date de naissance";"Téléphone";"Mail";"Adresse";"Fonction";"Service";"Site"\r\n"DU TEST";"Bruno";"01/02/1985";"0655443322";"bruno@exemple.fr";"3 rue Fictive; bât ""B"", Agen";"Agent";"RH";"Agen"';
   await page.getByLabel('Liste des collègues').fill(gdin + '\nDU TEST;Cleo;;;;;Agent;0655443322;cleo@exemple.fr');
   await page.getByRole('button', { name: 'Analyser la liste' }).click();
