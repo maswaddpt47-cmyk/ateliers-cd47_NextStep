@@ -2760,7 +2760,7 @@ const SUIVI_CHAMPS_CONTACT=[['telephone','Téléphone (facultatif)'],['mail','Ma
 function suiviChampFiche(k,l,valeur,onChange,suffixe,champ,lib){
   return CE('label',{key:k,style:lib},l,CE('input',{style:champ,value:valeur||'',type:k==='naissance'?'date':k==='telephone'?'tel':k==='mail'?'email':'text',min:k==='naissance'?'1940-01-01':undefined,max:k==='naissance'?new Date().toISOString().slice(0,10):undefined,maxLength:k==='telephone'?20:k==='mail'?120:k==='adresse'?200:undefined,list:['fonction','service','site'].includes(k)?'suivi-'+k:undefined,autoComplete:'off','aria-label':l.replace(' (facultatif)','')+' '+suffixe,onChange:e=>onChange(k,e.target.value)}));
 }
-const SUIVI_NOTE_CONTACTS='Téléphone, mail et adresse restent sur cet appareil : ils ne sont jamais envoyés au serveur et les autres conseillers ne les voient pas. Conservation éphémère : stockage local du navigateur, perdu si tu vides les données du site ou changes d\'appareil ; ils ne servent qu\'à l\'export CSV (bouton « Export masque de saisie »).';
+const SUIVI_NOTE_CONTACTS='Téléphone, mail et adresse restent sur cet appareil : ils ne sont jamais envoyés au serveur et les autres conseillers ne les voient pas. Conservation éphémère : stockage local du navigateur, perdu si tu vides les données du site ou changes d\'appareil ; aucun export ne les utilise pour l\'instant.';
 function suiviLire(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_LOCALE,m))||'null')||{};return{fiches:Array.isArray(v.fiches)?v.fiches:[],rattachements:Array.isArray(v.rattachements)?v.rattachements:[],corbeille:Array.isArray(v.corbeille)?v.corbeille:[]};}catch(_){return{fiches:[],rattachements:[],corbeille:[]};}}
 function suiviFile(m){try{const v=JSON.parse(localStorage.getItem(suiviCle(SUIVI_CLE_FILE,m))||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
 function suiviEcrireCopie(d,m){try{localStorage.setItem(suiviCle(SUIVI_CLE_LOCALE,m),JSON.stringify(d));return true;}catch(_){return false;}}
@@ -3003,10 +3003,6 @@ function CorbeilleCollegues({data}){
 function CorbeilleCollegueSeule(){const[d]=useSuiviData();return CE(CorbeilleCollegues,{data:d});}
 // Page « 👥 Collègues » : vue d'ensemble des fiches suivies, recherche, fiche détaillée (modifier, retirer, supprimer), export.
 // Modèle vierge à remplir (Excel français : point-virgule, UTF-8 avec BOM). Seul le nom est obligatoire.
-function suiviTelechargerGdin(data){
-  try{const blob=new Blob(['\ufeff'+suiviCsvGdin(data,suiviContacts())],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='export-masque-saisie-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  catch(_){if(typeof showToast==='function')showToast('❌ Export impossible',false);}
-}
 function suiviTelechargerModele(){
   try{const blob=new Blob(['\ufeffNom;Prénom;Fonction;Service;Site;Date de naissance (JJ/MM/AAAA);Téléphone;Mail;Adresse\r\n'],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='masque-de-saisie-vierge.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   catch(_){if(typeof showToast==='function')showToast('❌ Téléchargement impossible',false);}
@@ -3106,7 +3102,6 @@ function VueCollegues({entries}){
       CE('h2',{style:{margin:0,fontSize:18,flex:1}},'👥 Suivi des collègues'),
       CE('button',{type:'button',style:bouton,onClick:()=>setAjout(ajout==='fiche'?null:'fiche')},'➕ Nouveau collègue'),
       CE('button',{type:'button',style:{...bouton,background:'#e0e7ff',color:'#1e3a8a'},onClick:()=>setAjout(ajout==='import'?null:'import')},'📂 Importer masque de saisie'),
-      CE('button',{type:'button','data-export-gdin':'1',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:()=>suiviTelechargerGdin(data)},'⬇️ Export masque de saisie'),
       CE('button',{type:'button','data-modele-page':'1',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:suiviTelechargerModele},'⬇️ Masque de saisie vierge'),
       resume.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:exporter},'📥 Exporter (CSV)')),
     CE('div',{style:{background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',fontSize:12,color:'#92400e',marginBottom:10}},'Fiches partagées avec toute l\'équipe. Aucune donnée de santé ni appréciation sur la personne, même dans « Suite à donner ». Les fiches se créent ici ; dans un atelier (Historique, onglet « 👥 Collègues »), on rattache les collègues déjà créés.'),

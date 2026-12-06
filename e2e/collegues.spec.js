@@ -754,18 +754,6 @@ test('Import — date de naissance, téléphone, mail, adresse : la date départ
   expect(errs).toEqual([]);
 });
 
-test('Page Collègues — l\'export GDIN contient la date de naissance et les contacts gardés sur l\'appareil', async ({ page, baseURL }) => {
-  const errs = []; page.on('pageerror', e => errs.push(e.message));
-  await serveur(page);
-  await page.addInitScript(() => { try { if (!sessionStorage.getItem('init-contacts')) { localStorage.setItem('suivi_contacts_v1:alice martin', JSON.stringify({ sf_alice: { telephone: '0600000000', mail: 'a@exemple.fr', adresse: '1 rue Fictive' } })); sessionStorage.setItem('init-contacts', '1'); } } catch (_) {} });
-  await ouvrirPage(page, baseURL, AVEC_DATE);
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-export-gdin]').click()]);
-  const contenu = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^﻿/, '');
-  expect(contenu.split('\r\n')[0]).toBe('"Nom";"Prénom";"Date de naissance";"Téléphone";"Mail";"Adresse";"Fonction";"Service";"Site"');
-  expect(contenu.split('\r\n')[1]).toBe('"DU TEST";"Alice";"05/03/1975";"0600000000";"a@exemple.fr";"1 rue Fictive";"Agent";"RH";"Agen"');
-  expect(errs).toEqual([]);
-});
-
 test('Import — un export GDIN réimporté est lu par ses en-têtes : rien de personnel ne part dans Service ou Site ; une ligne décalée est refusée avec son motif', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   const etat = await serveur(page);
