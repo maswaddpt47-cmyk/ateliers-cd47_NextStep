@@ -603,7 +603,7 @@ function suiviDiff(avant, apres) {
   const A = avant || { fiches: [], rattachements: [] }, B = apres || { fiches: [], rattachements: [] };
   const champsF = ['nom', 'prenom', 'annee', 'fonction', 'service', 'site', 'cree'];
   const normF = f => champsF.map(k => String(f[k] == null ? '' : f[k])).join('\u0001');
-  const normR = r => JSON.stringify([r.ficheId, r.atelierId, r.date, r.outils || [], r.nature, +r.minutes || 0, r.resolu, r.suite || '', r.suiteClose === true ? 1 : r.suiteClose === false ? 0 : null]);
+  const normR = r => JSON.stringify([r.ficheId, r.atelierId, r.date, r.outils || [], r.nature, +r.minutes || 0, r.resolu, r.suite || '', r.autre || '', r.commentaire || '', r.suiteClose === true ? 1 : r.suiteClose === false ? 0 : null]);
   const fa = new Map((A.fiches || []).map(f => [f.id, f])), ra = new Map((A.rattachements || []).map(r => [r.id, r]));
   const fb = new Set((B.fiches || []).map(f => f.id)), ops = [];
   (B.fiches || []).forEach(f => { if (!fa.has(f.id) || normF(fa.get(f.id)) !== normF(f)) ops.push({ op: 'fiche', fiche: f }); });
@@ -629,11 +629,11 @@ function suiviChercher(resume, texte) {
 function suiviCsv(d, entries) {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const ent = new Map((entries || []).map(e => [e._id, e]));
-  const lignes = [['Nom', 'Prénom', 'Fonction', 'Service', 'Site', 'Date atelier', 'Thème atelier', 'Outils', 'Nature', 'Temps individuel (min)', 'Résolu', 'Suite'].map(q).join(';')];
+  const lignes = [['Nom', 'Prénom', 'Fonction', 'Service', 'Site', 'Date atelier', 'Thème atelier', 'Outils', 'Nature', 'Temps individuel (min)', 'Résolu', 'Précision « Autre »', 'Commentaire', 'Suite'].map(q).join(';')];
   suiviResume(d).forEach(f => {
     const rs = d.rattachements.filter(r => r.ficheId === f.id);
-    if (!rs.length) lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, '', '', '', '', '', '', ''].map(q).join(';'));
-    rs.forEach(r => { const e = ent.get(r.atelierId) || {}; lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, e.date || r.date || '', e.thematique || '', (r.outils || []).join(', '), r.nature, r.minutes, r.resolu, r.suite].map(q).join(';')); });
+    if (!rs.length) lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, '', '', '', '', '', '', '', '', ''].map(q).join(';'));
+    rs.forEach(r => { const e = ent.get(r.atelierId) || {}; lignes.push([f.nom, f.prenom, f.fonction, f.service, f.site, e.date || r.date || '', e.thematique || '', (r.outils || []).join(', '), r.nature, r.minutes, r.resolu, r.autre || '', r.commentaire || '', r.suite].map(q).join(';')); });
   });
   return lignes.join('\r\n');
 }

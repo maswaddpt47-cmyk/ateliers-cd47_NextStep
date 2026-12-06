@@ -622,3 +622,27 @@ test('Déconnexion — la copie nominative du compte est effacée de l\'appareil
   expect(r).toEqual([[false, false], [false, true]]);
   expect(errs).toEqual([]);
 });
+
+test('Passage — cocher « Autre » ouvre un champ « Précise » obligatoire ; le commentaire est enregistré et affiché', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page);
+  await ouvrirPage(page, baseURL);
+  const zoe = page.locator('[data-fiche="sf_zoe"]');
+  await zoe.getByRole('button').first().click();
+  await zoe.getByRole('button', { name: /Modifier le rattachement du 2026-12-01/ }).click();
+  const ed = zoe.locator('[data-editeur="sr_1"]');
+  await expect(ed.locator('[data-autre]')).toHaveCount(0);             // pas d'« Autre » : pas de champ
+  await ed.getByLabel('Autre', { exact: true }).check();
+  await expect(ed.locator('[data-autre]')).toHaveCount(1);             // « Autre » coché : le champ s'ouvre
+  await ed.locator('[data-commentaire]').fill('Passé au bureau, à revoir');
+  await ed.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(ed).toHaveCount(1);                                      // précision vide : refus, l'éditeur reste ouvert
+  expect((await lire(page)).rattachements.find(r => r.id === 'sr_1').autre || '').toBe('');
+  await ed.locator('[data-autre]').fill('Imprimante');
+  await ed.getByRole('button', { name: 'Enregistrer' }).click();
+  const r1 = (await lire(page)).rattachements.find(r => r.id === 'sr_1');
+  expect(r1.autre).toBe('Imprimante'); expect(r1.commentaire).toBe('Passé au bureau, à revoir');
+  await expect(zoe.getByText('Autre (Imprimante)')).toBeVisible();
+  await expect(zoe.getByText('Passé au bureau, à revoir')).toBeVisible();
+  expect(errs).toEqual([]);
+});
