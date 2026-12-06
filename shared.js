@@ -2778,9 +2778,11 @@ function suiviVider(){
         const lot=suiviFile(m).slice(0,200),cles=new Set(lot.map(o=>o.k));
         const r=await window.apiFetch('ecrireCollegues',{ops:lot});
         if(!(r&&r.ok))throw new Error((r&&r.error)||'Enregistrement impossible');
-        suiviEcrireFile(suiviFile(m).filter(o=>!cles.has(o.k)),m);
+        const actif=suiviMoi()===m;   // session fermée ou changée pendant l'envoi : la réponse ne recrée ni copie ni file (Codex, AG-077)
+        const reste=suiviFile(m).filter(o=>!cles.has(o.k));
+        suiviEcrireFile(reste,m);   // l'opération acquittée sort toujours de la file (sinon la boucle ne s'arrête pas)
         if(r.refus&&r.refus.length&&typeof showToast==='function')showToast('⚠️ Refusé par le serveur : '+r.refus[0].raison,false);
-        if(!suiviFile(m).length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]},m);
+        if(actif&&!suiviFile(m).length&&Array.isArray(r.fiches))suiviEcrireCopie({fiches:r.fiches,rattachements:r.rattachements||[],corbeille:r.corbeille||[]},m);
       }
       return true;
     }catch(e){if(typeof showToast==='function')showToast('⚠️ Collègues : enregistrement serveur différé ('+(e&&e.message||'réseau')+'), nouvel essai au prochain chargement',false);return false;}
@@ -2939,6 +2941,7 @@ function SuiviCollegues({atelier}){
             x.statut==='doublon'&&badge('Doublon dans la liste','#4a5568','#edf2f7'),
             x.statut==='homonyme'&&badge('Plusieurs fiches de ce nom : rattache-la par la recherche ci-dessus','#92400e','#fef3c7'),
             x.statut==='incomplet'&&badge('Nom manquant','#991b1b','#fee2e2'),
+          x.statut==='refuse'&&badge('Ligne refusée : '+x.erreur,'#991b1b','#fee2e2'),
             x.memeNom&&badge('même nom qu\'une autre fiche : à vérifier','#92400e','#fef3c7')))),
         CE('button',{type:'button',style:{...bouton,marginTop:10},onClick:enregistrer},'Rattacher '+Object.keys(coches).filter(k=>coches[k]).length+' collègue(s)'))));
 }
@@ -3061,6 +3064,7 @@ function ImportCollegues({data,onCree,onFerme}){
           x.statut==='doublon'&&badge('Doublon dans la liste','#4a5568','#edf2f7'),
           x.statut==='homonyme'&&badge('Plusieurs fiches de ce nom existent déjà','#92400e','#fef3c7'),
           x.statut==='incomplet'&&badge('Nom manquant','#991b1b','#fee2e2'),
+          x.statut==='refuse'&&badge('Ligne refusée : '+x.erreur,'#991b1b','#fee2e2'),
           x.memeNom&&badge('même nom qu\'une autre fiche : à vérifier','#92400e','#fef3c7'),
           (x.fonction||x.service||x.site)&&CE('div',{style:{fontSize:11,color:'#718096'}},[x.fonction,x.service,x.site].filter(Boolean).join(' · '))))),
       CE('button',{type:'button',style:{...bouton,marginTop:10},onClick:creer},'Créer '+Object.keys(coches).filter(k=>coches[k]).length+' fiche(s)')));

@@ -443,30 +443,51 @@ const SUIVI_OUTILS = ['Mail pro', 'Extranet', 'Vote électronique', 'Intranet', 
 const SUIVI_NATURES = ['Prise en main', 'Dépannage', 'Accompagnement', 'Autre'];   // hypothèse : seule « Prise en main » est vue sur la capture du suivi
 const SUIVI_RESOLU = ['Sans objet', 'Oui', 'Partiellement', 'Non'];   // « Sans objet » : hors du taux de résolution, rien n'est fabriqué
 function normCollegue(s) {
-  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z0-9]+/g, ' ').trim();   // œ/æ comme l'API (collegues_norm)
 }
 function cleCollegue(c) { return normCollegue(c && c.nom) + '|' + normCollegue(c && c.prenom); }
 // Texte collé (une personne par ligne) → lignes {nom, prenom, fonction, service, site}. Colonnes séparées par une tabulation
 // (copier depuis Excel) ou un point-virgule ou une virgule : Nom ; Prénom ; Fonction ; Service ; Site. Sans séparateur : « Prénom NOM » ou « NOM Prénom ».
+function decouperLigneCsv(ligne, sep) {   // guillemets CSV : un séparateur entre guillemets reste dans la valeur, "" = un guillemet
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < ligne.length; i++) {
+    const ch = ligne[i];
+    if (q) { if (ch === '"') { if (ligne[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"' && cur.trim() === '') { q = true; cur = ''; }
+    else if (ch === sep) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+// En-têtes reconnus (comparés sans accent ni casse) → champ. Un export GDIN et le modèle ont des ordres différents : on lit par nom.
+const SUIVI_ENTETES = { nom: 'nom', prenom: 'prenom', prenoms: 'prenom', fonction: 'fonction', service: 'service', site: 'site', 'date de naissance': 'naissance', naissance: 'naissance', telephone: 'telephone', tel: 'telephone', mail: 'mail', email: 'mail', courriel: 'mail', adresse: 'adresse' };
+const SUIVI_ORDRE = ['nom', 'prenom', 'fonction', 'service', 'site', 'naissance', 'telephone', 'mail', 'adresse'];   // ordre sans en-tête
 function analyserListeCollegues(texte) {
   const lignes = String(texte == null ? '' : texte).split(/\r?\n/).map(l => l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
   if (!lignes.length) return [];
   const sep = lignes.some(l => l.includes('\t')) ? '\t' : (lignes.some(l => l.includes(';')) ? ';' : (lignes.some(l => l.includes(',')) ? ',' : null));
-  const sansEntete = lignes.filter((l, i) => {
-    if (i !== 0 || !sep) return true;
-    const c = l.split(sep).map(normCollegue);
-    return !(c[0] === 'nom' && (c[1] === 'prenom' || c[1] === 'prenoms'));
-  });
-  return sansEntete.map(l => {
-    if (sep) {
-      const c = l.split(sep).map(x => x.trim());   // virgule acceptée en dernier recours (« NOM, Prénom »)
-      const np = c[1] ? { nom: c[0] || '', prenom: c[1] } : nomPrenom(c[0] || '');   // prénom absent : « Prénom NOM » dans la première colonne
-      const plus = {};   // colonnes facultatives 6 à 9 (AG-077) : seulement si renseignées
-      const naiss = naissanceDepuisTexte(c[5]); if (naiss) plus.naissance = naiss;
-      if (c[6]) plus.telephone = c[6]; if (c[7]) plus.mail = c[7]; if (c[8]) plus.adresse = c[8];
-      return { ...np, fonction: c[2] || '', service: c[3] || '', site: c[4] || '', ...plus };
+  let ordre = SUIVI_ORDRE, debut = 0;
+  if (sep) {
+    const e = decouperLigneCsv(lignes[0], sep).map(normCollegue);
+    if (e[0] === 'nom' && (e[1] === 'prenom' || e[1] === 'prenoms')) {   // première ligne = en-tête : colonnes lues par nom, inconnues ignorées
+      ordre = e.map(x => SUIVI_ENTETES[x] || ''); debut = 1;
     }
-    return { ...nomPrenom(l), fonction: '', service: '', site: '' };
+  }
+  return lignes.slice(debut).map(l => {
+    if (!sep) return { ...nomPrenom(l), fonction: '', service: '', site: '' };
+    const c = decouperLigneCsv(l, sep), v = {};
+    ordre.forEach((k, i) => { if (k && c[i] !== undefined && !(k in v)) v[k] = c[i]; });
+    const np = v.prenom ? { nom: v.nom || '', prenom: v.prenom } : nomPrenom(v.nom || '');   // prénom absent : « Prénom NOM » dans la première colonne
+    const r = { ...np, fonction: v.fonction || '', service: v.service || '', site: v.site || '' };
+    const naiss = naissanceDepuisTexte(v.naissance); if (naiss) r.naissance = naiss;
+    if (v.telephone) r.telephone = v.telephone; if (v.mail) r.mail = v.mail; if (v.adresse) r.adresse = v.adresse;
+    // Refus motivé, jamais d'omission silencieuse : date illisible, contact invalide, colonne décalée (un mail ou un numéro dans Fonction/Service/Site).
+    const decale = [r.fonction, r.service, r.site].some(x => /@/.test(x) || /^[0-9 +().\-]{6,}$/.test(x));
+    if (v.naissance && !naiss) r.erreur = 'Date de naissance illisible (JJ/MM/AAAA, depuis 1940).';
+    else if (suiviContactRaison(r)) r.erreur = suiviContactRaison(r);
+    else if (decale) r.erreur = 'Colonnes décalées : un mail ou un numéro se trouve dans Fonction, Service ou Site (ligne non importée).';
+    return r;
   });
 }
 // « Prénom NOM » ou « NOM Prénom » : les mots tout en majuscules forment le nom ; sinon le dernier mot.
@@ -486,6 +507,7 @@ function rapprocherCollegues(lignes, fiches) {
   return (lignes || []).map(l => {
     const cle = cleCollegue(l);
     if (!normCollegue(l.nom)) return { ...l, statut: 'incomplet', ficheId: null, memeNom: false };
+    if (l.erreur) return { ...l, statut: 'refuse', ficheId: null, memeNom: false };
     const cleVue = cle + '|' + (l.naissance || '');   // deux homonymes de dates différentes ne sont pas un doublon
     if (vues.has(cleVue)) return { ...l, statut: 'doublon', ficheId: null, memeNom: false };
     vues.add(cleVue);

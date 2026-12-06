@@ -654,7 +654,7 @@ test('Session — un changement de compte pendant un envoi ne déplace ni la fil
     return { fileA: JSON.parse(localStorage.getItem('suivi_collegues_file_v1:' + moiA) || '[]').length, copieA: JSON.parse(localStorage.getItem('suivi_collegues_proto_v1:' + moiA) || '{}').fiches, copieB: localStorage.getItem('suivi_collegues_proto_v1:bruno durand') };
   });
   expect(res.fileA).toBe(0);                          // opération d'A acquittée dans la file d'A
-  expect((res.copieA || []).map(f => f.id)).toEqual(['sf_a']);   // réponse écrite chez A
+  expect(res.copieA || []).toEqual([]);                // A n'est plus connecté : la réponse ne recrée pas sa copie nominative (Codex, AG-077)
   expect(res.copieB).toBeNull();                      // rien chez B
   expect(errs).toEqual([]);
 });
@@ -739,16 +739,16 @@ test('Import — date de naissance, téléphone, mail, adresse : la date départ
   await page.getByLabel('Liste des collègues').fill('DU TEST;Alice;;;;05/03/1975;0600000000;a1@exemple.fr;1 rue A\nDU TEST;Alice;Agent;;;15/06/1990;0611223344;alice2@exemple.fr;2 rue Fictive, Agen\nFICTIF;Claire;;;;;;mauvais-mail;');
   await page.getByRole('button', { name: 'Analyser la liste' }).click();
   await expect(page.locator('[data-import-collegues] [data-ligne="existant"]')).toHaveCount(1);   // même date : même personne
-  await expect(page.locator('[data-import-collegues] [data-ligne="nouveau"]')).toHaveCount(2);    // autre date : nouvelle fiche ; Claire : nouvelle
-  await page.getByRole('button', { name: /Créer 2 fiche/ }).click();
+  await expect(page.locator('[data-import-collegues] [data-ligne="nouveau"]')).toHaveCount(1);    // autre date : nouvelle fiche
+  await expect(page.locator('[data-import-collegues] [data-ligne="refuse"]')).toContainText('Mail');   // Claire : mail invalide, ligne refusée avec son motif
+  await page.getByRole('button', { name: /Créer 1 fiche/ }).click();
   const stock = await lire(page);
-  expect(stock.fiches.length).toBe(3);
+  expect(stock.fiches.length).toBe(2);
   const alice2 = stock.fiches.find(f => f.naissance === '1990-06-15');
   expect(alice2.nom).toBe('DU TEST'); expect(alice2.annee).toBe('1990');
   const contacts = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_contacts_v1:alice martin') || '{}'));
   expect(contacts[alice2.id]).toEqual({ telephone: '0611223344', mail: 'alice2@exemple.fr', adresse: '2 rue Fictive, Agen' });
-  const claire = stock.fiches.find(f => f.prenom === 'Claire');
-  expect(contacts[claire.id] ? contacts[claire.id].mail : '').toBe('');   // mail invalide : ignoré, la fiche est créée quand même
+  expect(stock.fiches.find(f => f.prenom === 'Claire')).toBeUndefined();   // refusée, jamais créée sans son mail
   expect(JSON.stringify(etat.ops)).not.toMatch(/alice2@exemple|0611223344|rue Fictive/);
   expect(errs).toEqual([]);
 });
@@ -762,5 +762,44 @@ test('Page Collègues — l\'export GDIN contient la date de naissance et les co
   const contenu = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^﻿/, '');
   expect(contenu.split('\r\n')[0]).toBe('"Nom";"Prénom";"Date de naissance";"Téléphone";"Mail";"Adresse";"Fonction";"Service";"Site"');
   expect(contenu.split('\r\n')[1]).toBe('"DU TEST";"Alice";"05/03/1975";"0600000000";"a@exemple.fr";"1 rue Fictive";"Agent";"RH";"Agen"');
+  expect(errs).toEqual([]);
+});
+
+test('Import — un export GDIN réimporté est lu par ses en-têtes : rien de personnel ne part dans Service ou Site ; une ligne décalée est refusée avec son motif', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const etat = await serveur(page);
+  await ouvrirPage(page, baseURL, AVEC_DATE);
+  await page.getByRole('button', { name: /Importer \(CSV/ }).click();
+  const gdin = '"Nom";"Prénom";"Date de naissance";"Téléphone";"Mail";"Adresse";"Fonction";"Service";"Site"\r\n"DU TEST";"Bruno";"01/02/1985";"0655443322";"bruno@exemple.fr";"3 rue Fictive; bât ""B"", Agen";"Agent";"RH";"Agen"';
+  await page.getByLabel('Liste des collègues').fill(gdin + '\nDU TEST;Cleo;;;;;Agent;0655443322;cleo@exemple.fr');
+  await page.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(page.locator('[data-import-collegues] [data-ligne="nouveau"]')).toHaveCount(1);
+  await expect(page.locator('[data-import-collegues] [data-ligne="refuse"]')).toContainText('Colonnes décalées');
+  await page.getByRole('button', { name: /Créer 1 fiche/ }).click();
+  const stock = await lire(page);
+  const bruno = stock.fiches.find(f => f.prenom === 'Bruno');
+  expect([bruno.fonction, bruno.service, bruno.site, bruno.naissance]).toEqual(['Agent', 'RH', 'Agen', '1985-02-01']);
+  const contacts = await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_contacts_v1:alice martin') || '{}'));
+  expect(contacts[bruno.id]).toEqual({ telephone: '0655443322', mail: 'bruno@exemple.fr', adresse: '3 rue Fictive; bât "B", Agen' });
+  expect(JSON.stringify(etat.ops)).not.toMatch(/0655443322|bruno@exemple|rue Fictive/);
+  expect(errs).toEqual([]);
+});
+
+test('Déconnexion — la réponse d\'une écriture retardée ne recrée ni copie ni file après la fermeture de la session', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await serveur(page, { collegues: { fiches: [], rattachements: [] } });
+  await connecter(page, baseURL);
+  const r = await page.evaluate(async () => {
+    const m = suiviMoi(), op = { op: 'fiche', k: 'kR', fiche: { id: 'sf_r', nom: 'Retard', prenom: 'Fictif', annee: '1975', naissance: '1975-03-05', fonction: '', service: '', site: '', cree: '2026-12-01' } };
+    suiviEcrireFile([op], m);
+    const vrai = window.apiFetch;
+    window.apiFetch = async () => { window.authToken.clear(); sessionStorage.setItem('gs_moi', ''); return { ok: true, refus: [], fiches: [op.fiche], rattachements: [], corbeille: [] }; };
+    await suiviVider();
+    window.apiFetch = vrai;
+    return { copie: localStorage.getItem(suiviCle('suivi_collegues_proto_v1', m)), file: localStorage.getItem(suiviCle('suivi_collegues_file_v1', m)) };
+  });
+  expect(r.copie).toBeNull();
+  expect(r.file === null || r.file === '[]').toBe(true);
+  expect(r.copie === null || !String(r.copie).includes('1975')).toBe(true);
   expect(errs).toEqual([]);
 });

@@ -1514,7 +1514,7 @@ describe('analyserListeCollegues — virgule', () => {
 });
 
 describe('naissance et identité (AG-077)', () => {
-  const { naissanceValide, naissanceDepuisTexte, suiviMemeIdentite, suiviContactRaison, suiviCsvGdin, analyserListeCollegues, rapprocherCollegues } = require('./utils.js');
+  const { naissanceValide, naissanceDepuisTexte, suiviMemeIdentite, suiviContactRaison, suiviCsvGdin, analyserListeCollegues, rapprocherCollegues, normCollegue, cleCollegue } = require('./utils.js');
   it('naissanceValide : date réelle depuis 1940, pas dans le futur', () => {
     assert.equal(naissanceValide(''), true);
     assert.equal(naissanceValide('1975-03-05'), true);
@@ -1543,13 +1543,33 @@ describe('naissance et identité (AG-077)', () => {
     assert.match(suiviContactRaison({ mail: 'pas-un-mail' }), /Mail/);
   });
   it('analyserListeCollegues : colonnes 6 à 9 lues ; rapprocherCollegues sépare deux homonymes de dates différentes', () => {
-    const l = analyserListeCollegues('DU TEST;Alice;;;;15/06/1990;0611;a@b.fr;1 rue X')[0];
-    assert.deepEqual([l.naissance, l.telephone, l.mail, l.adresse], ['1990-06-15', '0611', 'a@b.fr', '1 rue X']);
+    const l = analyserListeCollegues('DU TEST;Alice;;;;15/06/1990;0611223344;a@b.fr;1 rue X')[0];
+    assert.deepEqual([l.naissance, l.telephone, l.mail, l.adresse], ['1990-06-15', '0611223344', 'a@b.fr', '1 rue X']);
     const r = rapprocherCollegues([l], [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05' }]);
     assert.equal(r[0].statut, 'nouveau');
   });
   it('suiviCsvGdin : date en JJ/MM/AAAA et contacts de l\'appareil', () => {
     const csv = suiviCsvGdin({ fiches: [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05', fonction: 'Agent', service: 'RH', site: 'Agen' }], rattachements: [] }, { f1: { telephone: '06', mail: 'a@b.fr', adresse: '1 rue X' } });
     assert.equal(csv.split('\r\n')[1], '"DU TEST";"Alice";"05/03/1975";"06";"a@b.fr";"1 rue X";"Agent";"RH";"Agen"');
+  });
+
+  it('import : un export GDIN réimporté est lu par en-têtes, jamais par positions (Codex, AG-077)', () => {
+    const csv = suiviCsvGdin({ fiches: [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05', fonction: 'Agent', service: 'RH', site: 'Agen' }], rattachements: [] }, { f1: { telephone: '0612345678', mail: 'a@b.fr', adresse: '1 rue X, Agen' } });
+    const [l] = analyserListeCollegues(csv);
+    assert.deepEqual([l.fonction, l.service, l.site, l.naissance, l.telephone, l.mail, l.adresse, l.erreur], ['Agent', 'RH', 'Agen', '1975-03-05', '0612345678', 'a@b.fr', '1 rue X, Agen', undefined]);
+  });
+  it('import : un mail ou un numéro dans Service/Site, une date illisible ou un contact invalide refusent la ligne avec un motif', () => {
+    const [a, b, c] = analyserListeCollegues('DU TEST;Alice;Agent;0612345678;a@b.fr\nDU TEST;Bob;;;;31/02/1980\nDU TEST;Cleo;;;;;pas-un-tel');
+    assert.match(a.erreur, /décalées/); assert.match(b.erreur, /Date/); assert.match(c.erreur, /Téléphone/);
+    const r = rapprocherCollegues([a, b, c], []);
+    assert.deepEqual(r.map(x => x.statut), ['refuse', 'refuse', 'refuse']);
+  });
+  it('import : guillemets CSV (séparateur dans une adresse, guillemet doublé)', () => {
+    const [l] = analyserListeCollegues('"DU TEST";"Alice";"Agent";"RH";"Agen";"";"";"";"1 rue X; bât ""B"", Agen"');
+    assert.equal(l.adresse, '1 rue X; bât "B", Agen');
+  });
+  it('identité : œ et æ comme côté serveur', () => {
+    assert.equal(normCollegue('Cœur'), normCollegue('Coeur'));
+    assert.equal(cleCollegue({ nom: 'DU TEST', prenom: 'Cœur' }), cleCollegue({ nom: 'du test', prenom: 'COEUR' }));
   });
 });
