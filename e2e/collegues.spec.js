@@ -70,6 +70,12 @@ const CLE_FILE = 'suivi_collegues_file_v1:alice martin';
 const DEJA = { fiches: [{ id: 'sf_zoe', nom: 'Fictive', prenom: 'Zoé', fonction: 'Agent', service: 'Social', site: 'Agen', cree: '2026-11-10' }],
   rattachements: [{ id: 'sr_1', ficheId: 'sf_zoe', atelierId: 'e0', date: '2026-11-10', outils: ['Mail pro'], nature: 'Prise en main', minutes: 0, resolu: 'Non', suite: 'rappeler jeudi' }] };
 
+async function ouvrirCorbeille(page) {
+  await page.getByRole('button', { name: /Corbeille/ }).first().dispatchEvent('click');   // le toast de suppression recouvre la barre du bas
+  await expect(page.getByText('Aucun atelier supprimé.')).toBeVisible();
+  await page.mouse.move(900, 500); await page.waitForTimeout(600);   // la barre latérale survolée se replie : sinon elle recouvre le bouton
+}
+
 async function ouvrirOnglet(page, baseURL, initial) {
   if (initial) await page.addInitScript(([cle, v]) => { try { if (!sessionStorage.getItem('init-suivi')) { localStorage.setItem(cle, JSON.stringify(v)); sessionStorage.setItem('init-suivi', '1'); } } catch (_) {} }, [CLE, initial]);
   await connecter(page, baseURL);
@@ -546,11 +552,12 @@ test('Page Collègues : suppression multiple — cocher, « tout sélectionner �
   await page.getByRole('button', { name: 'Supprimer la sélection (1)' }).click();
   expect(messages.some(m => /Supprimer 1 fiche et leurs 2 rattachement/.test(m) && /30 jours/.test(m))).toBe(true);
   await expect(page.locator('[data-fiche]')).toHaveCount(1);
-  await expect(page.locator('[data-corbeille-fiche="sf_zoe"]')).toHaveCount(1);
+  await expect(page.locator('[data-corbeille]')).toHaveCount(0);   // la Corbeille est dans son propre onglet, plus au bas de la page
   await page.getByLabel('Sélectionner toutes les fiches affichées').check();
   await page.getByRole('button', { name: 'Supprimer la sélection (1)' }).click();
   await expect(page.locator('[data-fiche]')).toHaveCount(0);
   expect((await lire(page)).fiches).toEqual([]);
+  await ouvrirCorbeille(page);
   await expect(page.locator('[data-corbeille-fiche]')).toHaveCount(2);
   expect(errs).toEqual([]);
 });
@@ -566,6 +573,7 @@ test('Serveur — Corbeille : une fiche supprimée reste 30 jours, se restaure a
   await zoe.getByRole('button').first().click();
   await zoe.getByRole('button', { name: /Supprimer la fiche/ }).click();
   await expect(page.locator('[data-fiche]')).toHaveCount(1);
+  await ouvrirCorbeille(page);
   const ligne = page.locator('[data-corbeille-fiche="sf_zoe"]');
   await expect(ligne).toContainText('Zoé Fictive');
   await expect(ligne).toContainText('2 rattachements');
@@ -574,14 +582,14 @@ test('Serveur — Corbeille : une fiche supprimée reste 30 jours, se restaure a
   etat.refusRestauration = 'Une autre fiche porte déjà ce nom et ce prénom';
   await ligne.getByRole('button', { name: /Restaurer/ }).click();
   await expect(page.getByText('Une autre fiche porte déjà ce nom et ce prénom')).toBeVisible();
-  await expect(page.locator('[data-fiche]')).toHaveCount(1);
   await expect(ligne).toHaveCount(1);
   // restauration réussie : fiche et rattachements reviennent, la section disparaît
   etat.refusRestauration = null;
   await ligne.getByRole('button', { name: /Restaurer/ }).click();
-  await expect(page.locator('[data-fiche]')).toHaveCount(2);
   await expect(page.locator('[data-corbeille]')).toHaveCount(0);
   expect(etat.restaurations).toEqual(['sf_zoe', 'sf_zoe']);
+  await page.getByRole('button', { name: /Collègues/ }).first().click();
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
   expect((await lire(page)).rattachements.filter(r => r.ficheId === 'sf_zoe').length).toBe(2);
   expect(errs).toEqual([]);
 });
@@ -593,11 +601,12 @@ test('Serveur — Corbeille : pas de restauration tant que des modifications att
   const etat = await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)),
     corbeille: [{ id: 'sf_ancienne', nom: 'Ancienne', prenom: 'Léa', annee: '', nbPassages: 0, supprimeLe: '2026-12-01 09:00:00', supprimePar: 'Bruno Durand', _fiche: ancienne, _passages: [] }] } });
   await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
-  await expect(page.locator('[data-corbeille-fiche="sf_ancienne"]')).toHaveCount(1);
   etat.panne = true;   // le serveur refuse les écritures : la suppression reste en file
   const bob = page.locator('[data-fiche="sf_bob"]');
   await bob.getByRole('button').first().click();
   await bob.getByRole('button', { name: /Supprimer la fiche/ }).click();
+  await ouvrirCorbeille(page);
+  await expect(page.locator('[data-corbeille-fiche="sf_ancienne"]')).toHaveCount(1);
   await page.locator('[data-corbeille-fiche="sf_ancienne"]').getByRole('button', { name: /Restaurer/ }).click();
   await expect(page.getByText(/attendent encore leur envoi/)).toBeVisible();
   expect(etat.restaurations).toEqual([]);   // rien n'est parti : une suppression en attente ne doit pas passer après une restauration
@@ -628,10 +637,8 @@ test('Serveur — Corbeille : une fiche supprimée se restaure aussi depuis l\'o
   const zoe = page.locator('[data-fiche="sf_zoe"]');
   await zoe.getByRole('button').first().click();
   await zoe.getByRole('button', { name: /Supprimer la fiche/ }).click();
-  await expect(page.locator('[data-corbeille-fiche="sf_zoe"]')).toHaveCount(1);
-  await page.getByRole('button', { name: /Corbeille/ }).first().click();   // l'onglet Corbeille des ateliers
-  await expect(page.getByText('Aucun atelier supprimé.')).toBeVisible();
-  await page.mouse.move(900, 500); await page.waitForTimeout(600);   // la barre latérale (survolée au clic sur Corbeille) se replie : sinon elle recouvre le bouton
+  await expect(page.locator('[data-corbeille]')).toHaveCount(0);   // plus de liste au bas de la page Collègues
+  await ouvrirCorbeille(page);
   const ligne = page.locator('[data-corbeille-fiche="sf_zoe"]');
   await expect(ligne).toContainText('Zoé Fictive');
   await ligne.getByRole('button', { name: /Restaurer/ }).click();

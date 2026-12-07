@@ -2986,8 +2986,8 @@ function EditeurRattachement({r,onSave,onCancel}){
       CE('button',{type:'button',style:bouton,onClick:()=>{if(besoinAutre&&!autre.trim()){setManque(true);return;}onSave({outils,nature,minutes:Math.max(0,parseInt(minutes)||0),resolu,suite:suite.trim(),suiteClose:!!suite.trim()&&suiteFinie,autre:besoinAutre?autre.trim():'',commentaire:commentaire.trim()});}},'Enregistrer'),
       CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:onCancel},'Annuler')));
 }
-// Fiches de collègues supprimées depuis moins de 30 jours : restaurables par tout conseiller. Affichées sur la page « Collègues »
-// ET dans l'onglet 🗑️ Corbeille (05/12/2026 : l'utilisateur cherchait la restauration dans la Corbeille).
+// Fiches de collègues supprimées depuis moins de 30 jours : restaurables par tout conseiller, dans l'onglet 🗑️ Corbeille seulement
+// (07/12/2026, demande de l'utilisateur : plus de liste en bas de la page « Collègues »).
 function CorbeilleCollegues({data}){
   const corbeille=data.corbeille||[];
   const[occupe,setOccupe]=React.useState(false);
@@ -3168,7 +3168,7 @@ function VueCollegues({entries}){
             CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+((r.outils||[]).length?suiviLibOutils(r):'—')+' · '+suiviLibNature(r)+' · '+(r.minutes||0)+' min individuelles · résolu : '+r.resolu+(r.commentaire?' · « '+r.commentaire+' »':'')),
             r.suite&&CE('div',{style:{fontSize:12,color:suiviSuiteOuverte(r)?'#92400e':'#4a5568'}},(suiviSuiteOuverte(r)?'Suite ouverte : ':'Suite terminée : ')+r.suite),
             edit===r.id&&CE(EditeurRattachement,{r,onSave:ch=>{ecrire(suiviMajRattachement(data,r.id,ch));setEdit(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEdit(null)}));}))))),
-    CE(CorbeilleCollegues,{data}));
+    null);
 }
 // Onglet « 👥 Collègues » du Dashboard (prototype) : statistiques des fiches, règles de calcul validées le 04/12/2026.
 function VueStatsCollegues({entries}){
