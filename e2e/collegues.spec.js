@@ -537,6 +537,7 @@ test('Page Collègues : suppression multiple — cocher, « tout sélectionner �
   await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
   await expect(page.locator('[data-fiche]')).toHaveCount(2);
   await expect(page.locator('[data-suppr-selection]')).toHaveCount(0);   // rien de coché : pas de bouton
+  await page.mouse.move(900, 400);   // la barre latérale ouverte par le menu recouvre la case (piège connu)
   await page.getByLabel('Sélectionner Zoé Fictive').check();
   await expect(page.locator('[data-fiche="sf_zoe"]').getByRole('button', { name: /Supprimer la fiche/ })).toHaveCount(0);   // cocher n'ouvre pas la fiche
   await page.getByRole('button', { name: 'Supprimer la sélection (1)' }).click();
