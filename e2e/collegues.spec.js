@@ -530,6 +530,27 @@ test('Dashboard — onglet Collègues : un atelier déplacé est compté dans so
   expect(errs).toEqual([]);
 });
 
+test('Page Collègues : suppression multiple — cocher, « tout sélectionner », confirmation avec le nombre, Corbeille 30 jours', async ({ page, baseURL }) => {
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  const messages = []; page.on('dialog', d => { messages.push(d.message()); d.accept(); });
+  await serveur(page, { collegues: { fiches: JSON.parse(JSON.stringify(DONNEES.fiches)), rattachements: JSON.parse(JSON.stringify(DONNEES.rattachements)) } });
+  await ouvrirPage(page, baseURL, { fiches: [], rattachements: [] });
+  await expect(page.locator('[data-fiche]')).toHaveCount(2);
+  await expect(page.locator('[data-suppr-selection]')).toHaveCount(0);   // rien de coché : pas de bouton
+  await page.getByLabel('Sélectionner Zoé Fictive').check();
+  await expect(page.locator('[data-fiche="sf_zoe"]').getByRole('button', { name: /Supprimer la fiche/ })).toHaveCount(0);   // cocher n'ouvre pas la fiche
+  await page.getByRole('button', { name: 'Supprimer la sélection (1)' }).click();
+  expect(messages.some(m => /Supprimer 1 fiche et leurs 2 rattachement/.test(m) && /30 jours/.test(m))).toBe(true);
+  await expect(page.locator('[data-fiche]')).toHaveCount(1);
+  await expect(page.locator('[data-corbeille-fiche="sf_zoe"]')).toHaveCount(1);
+  await page.getByLabel('Sélectionner toutes les fiches affichées').check();
+  await page.getByRole('button', { name: 'Supprimer la sélection (1)' }).click();
+  await expect(page.locator('[data-fiche]')).toHaveCount(0);
+  expect((await lire(page)).fiches).toEqual([]);
+  await expect(page.locator('[data-corbeille-fiche]')).toHaveCount(2);
+  expect(errs).toEqual([]);
+});
+
 test('Serveur — Corbeille : une fiche supprimée reste 30 jours, se restaure avec ses rattachements, un refus du serveur est dit', async ({ page, baseURL }) => {
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   page.on('dialog', d => d.accept());

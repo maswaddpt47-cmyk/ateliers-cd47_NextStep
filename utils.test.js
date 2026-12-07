@@ -1476,6 +1476,13 @@ describe('suivi des collègues — année de naissance et valeurs suggérées (A
     const r = U.rapprocherCollegues([{ nom: 'Du Test', prenom: 'Alice' }, { nom: 'Exemple', prenom: 'Bob' }, { nom: 'Fictive', prenom: 'Zoe', naissance: '1980-01-02' }, { nom: 'Fictive', prenom: 'Zoe' }], fiches);
     assert.deepEqual(r.map(x => [x.statut, x.ficheId]), [['a_confirmer', 'f1'], ['existant', 'f2'], ['existant', 'f3'], ['a_confirmer', 'f3']]);
   });
+  it('suppression multiple : les fiches choisies et leurs rattachements partent, les autres restent', () => {
+    const d = { fiches: [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }], rattachements: [{ id: 'r1', ficheId: 'f1' }, { id: 'r2', ficheId: 'f2' }, { id: 'r3', ficheId: 'f3' }] };
+    const x = U.suiviSupprimerFiches(d, ['f1', 'f3']);
+    assert.deepEqual([x.fiches.map(f => f.id), x.rattachements.map(r => r.id)], [['f2'], ['r2']]);
+    assert.deepEqual(U.suiviDiff(d, x).map(o => o.op + ':' + o.id), ['supprimerFiche:f1', 'supprimerFiche:f3']);
+    assert.equal(U.suiviSupprimerFiches(d, []).fiches.length, 3);
+  });
   it('valeurs suggérées : sans doublon accent/casse, graphie la plus fréquente, triées ; vides ignorées', () => {
     const f = [{ service: 'RH' }, { service: 'rh' }, { service: 'RH' }, { service: 'Ressources humaines' }, { service: ' ' }, {}];
     assert.deepEqual(U.suiviValeursConnues(f, 'service'), ['Ressources humaines', 'RH']);

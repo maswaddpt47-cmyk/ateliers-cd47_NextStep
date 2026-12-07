@@ -3079,6 +3079,7 @@ function VueCollegues({entries}){
   const[edit,setEdit]=React.useState(null);     // id du rattachement en cours de modification
   const[ident,setIdent]=React.useState(null);   // brouillon d'identité de la fiche ouverte
   const[ajout,setAjout]=React.useState(null);  // 'fiche' | 'import' | null
+  const[sel,setSel]=React.useState([]);   // fiches cochées pour une suppression multiple
   const[raison,setRaison]=React.useState('');
   const resume=suiviResume(data),liste=suiviChercher(resume,q);
   const nbSuites=resume.reduce((n,f)=>n+f.suites.length,0);
@@ -3099,6 +3100,13 @@ function VueCollegues({entries}){
     if(!window.confirm('Supprimer la fiche de '+(f.prenom?f.prenom+' ':'')+f.nom+' et ses '+f.nbAteliers+' rattachement(s) ?\n\nElle reste récupérable 30 jours dans l\'onglet 🗑️ Corbeille (et en bas de cette page).'))return;
     ecrire(suiviSupprimerFiche(data,f.id));setOuverte(null);
     if(typeof showToast==='function')showToast('🗑️ Fiche supprimée (récupérable 30 jours)');
+  }
+  function supprimerSelection(){
+    const ids=sel.filter(id=>data.fiches.some(f=>f.id===id));if(!ids.length)return;
+    const nbR=data.rattachements.filter(r=>ids.includes(r.ficheId)).length;
+    if(!window.confirm('Supprimer '+ids.length+' fiche'+(ids.length>1?'s':'')+' et leurs '+nbR+' rattachement(s) ?\n\nElles restent récupérables 30 jours dans l\'onglet 🗑️ Corbeille (et en bas de cette page).'))return;
+    ecrire(suiviSupprimerFiches(data,ids));setSel([]);setOuverte(null);
+    if(typeof showToast==='function')showToast('🗑️ '+ids.length+' fiche'+(ids.length>1?'s':'')+' supprimée'+(ids.length>1?'s':'')+' (récupérables 30 jours)');
   }
   function exporter(){
     try{const blob=new Blob(['﻿'+suiviCsv(data,entries)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='suivi-collegues-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -3122,9 +3130,15 @@ function VueCollegues({entries}){
         CE('span',null,CE('strong',null,nbSuites),' suite'+(nbSuites>1?'s':'')+' ouverte'+(nbSuites>1?'s':''))),
       CE('input',{type:'search','aria-label':'Rechercher un collègue',placeholder:'Rechercher (nom, prénom, service…)',style:{...champ,marginBottom:10},value:q,onChange:e=>setQ(e.target.value)}),
       liste.length===0&&CE('p',{style:{fontSize:13,color:'#718096'}},'Aucun collègue ne correspond à « '+q+' ».'),
+      liste.length>0&&CE('div',{'data-selection':'1',style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',fontSize:13,margin:'0 0 8px'}},
+        CE('label',{style:{display:'flex',gap:6,alignItems:'center',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:0,fontWeight:600}},
+          CE('input',{type:'checkbox',style:{width:18,height:18,margin:0},checked:liste.every(f=>sel.includes(f.id)),onChange:e=>setSel(e.target.checked?[...new Set(sel.concat(liste.map(f=>f.id)))]:sel.filter(id=>!liste.some(f=>f.id===id))),'aria-label':'Sélectionner toutes les fiches affichées'}),'Tout sélectionner ('+liste.length+')'),
+        sel.length>0&&CE('button',{type:'button','data-suppr-selection':'1',style:{...bouton,background:'#fee2e2',color:'#991b1b'},onClick:supprimerSelection},'🗑️ Supprimer la sélection ('+sel.length+')'),
+        sel.length>0&&CE('button',{type:'button',style:{...bouton,background:'#e2e8f0',color:'#2d3748'},onClick:()=>setSel([])},'Tout décocher')),
       liste.map(f=>CE('div',{key:f.id,'data-fiche':f.id,style:{border:'1px solid #e2e8f0',borderRadius:10,marginBottom:8,background:'#fff'}},
         CE('div',{role:'button',tabIndex:0,'aria-expanded':ouverte===f.id,onClick:()=>ouvrir(f),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();ouvrir(f);}},style:{padding:'9px 12px',cursor:'pointer',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
           CE('span',{style:{fontSize:12,color:'#718096',width:12}},ouverte===f.id?'▾':'▸'),
+          CE('input',{type:'checkbox','data-coche-fiche':f.id,style:{width:18,height:18,margin:0,flexShrink:0},checked:sel.includes(f.id),onClick:e=>e.stopPropagation(),onKeyDown:e=>e.stopPropagation(),onChange:e=>setSel(e.target.checked?sel.concat([f.id]):sel.filter(id=>id!==f.id)),'aria-label':'Sélectionner '+(f.prenom?f.prenom+' ':'')+f.nom}),
           CE('strong',{style:{fontSize:14}},(f.prenom?f.prenom+' ':'')+f.nom+(f.annee?' ('+f.annee+')':'')),
           CE('span',{style:{fontSize:12,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')),
           CE('span',{style:{marginLeft:'auto',fontSize:11,fontWeight:700,color:'#1e40af',background:'#dbeafe',borderRadius:6,padding:'1px 6px'}},f.nbAteliers+' atelier'+(f.nbAteliers>1?'s':'')),

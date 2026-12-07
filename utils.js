@@ -660,6 +660,8 @@ function suiviSuiteOuverte(r) {
 }
 // Opérations sur les données {fiches, rattachements} : jamais de modification en place, toujours un nouvel objet.
 function suiviSupprimerFiche(d, id) { return { ...d, fiches: d.fiches.filter(f => f.id !== id), rattachements: d.rattachements.filter(r => r.ficheId !== id) }; }
+// Suppression de plusieurs fiches (sélection multiple) : chaque fiche et ses rattachements ; Corbeille côté serveur (30 jours).
+function suiviSupprimerFiches(d, ids) { const s = new Set(ids || []); return { ...d, fiches: d.fiches.filter(f => !s.has(f.id)), rattachements: d.rattachements.filter(r => !s.has(r.ficheId)) }; }
 function suiviMajFiche(d, id, champs) { return { ...d, fiches: d.fiches.map(f => f.id === id ? { ...f, ...champs } : f) }; }
 function suiviMajRattachement(d, id, champs) { return { ...d, rattachements: d.rattachements.map(r => r.id === id ? { ...r, ...champs } : r) }; }
 function suiviRetirerRattachement(d, id) { return { ...d, rattachements: d.rattachements.filter(r => r.id !== id) }; }
@@ -1575,6 +1577,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, naissanceValide, naissanceDepuisTexte, suiviContactRaison, suiviCsvGdin, suiviTelephone, suiviMemeIdentite, cleGraphie, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, naissanceValide, naissanceDepuisTexte, suiviContactRaison, suiviCsvGdin, suiviTelephone, suiviMemeIdentite, cleGraphie, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviSupprimerFiches, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }
