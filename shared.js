@@ -2923,7 +2923,8 @@ function SuiviCollegues({atelier}){
       CE('div',{style:{fontSize:11,color:'#718096'}},'Outils : '+(r.outils.length?suiviLibOutils(r):'—')+' · '+suiviLibNature(r)+' · résolu : '+r.resolu+(r.commentaire?' · « '+r.commentaire+' »':'')),
       autres.filter(suiviSuiteOuverte).map(a=>CE('div',{key:a.id,style:{fontSize:12,color:'#92400e',marginTop:3}},'Suite déjà ouverte : '+a.suite)),
       editId===r.id?CE(EditeurRattachement,{r,onSave:ch=>{const d=suiviMajRattachement(data,r.id,ch);setData(d);suiviEcrire(d);setEditId(null);if(typeof showToast==='function')showToast('✅ Rattachement enregistré');},onCancel:()=>setEditId(null)}):CE('input',{'aria-label':'Suite à donner pour '+(f.nom||''),style:{...champ,marginTop:6},placeholder:'Suite à donner (facultatif)',defaultValue:r.suite,onBlur:e=>{if(e.target.value!==r.suite)majSuite(r.id,e.target.value);}}));}),
-    CE('h4',{style:{margin:'12px 0 4px',fontSize:14}},'Rattacher des collègues'),
+    CE('div',{'data-bloc-rattacher':'1',style:{border:'2px solid #c7d2fe',borderRadius:10,padding:12,background:'#f8faff',marginTop:18}},
+    CE('h4',{style:{margin:'0 0 6px',fontSize:15,color:'#1e3a8a'}},'➕ Rattacher des collègues à cet atelier'),
     CE('div',{style:{fontSize:12,fontWeight:700,marginBottom:2}},'Outil(s) abordé(s) pour les rattachements suivants'),
     CE('div',{style:{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginBottom:8}},SUIVI_OUTILS.map(o=>CE('label',{key:o,style:{fontSize:13,display:'flex',gap:6,alignItems:'center',textAlign:'left',textTransform:'none',letterSpacing:0,fontWeight:400,color:'#2d3748',margin:0}},CE('input',{type:'checkbox',style:{width:18,height:18,margin:0,flexShrink:0},checked:outils.includes(o),onChange:e=>setOutils(l=>e.target.checked?[...l,o]:l.filter(x=>x!==o))}),o))),
     besoinAutreG&&CE('label',{style:{fontSize:12,fontWeight:700,display:'block',textTransform:'none',letterSpacing:0,color:'#2d3748',margin:'0 0 8px',textAlign:'left'}},'Précise « Autre » (obligatoire)',CE('input',{'data-autre-groupe':'1','aria-label':'Précise « Autre » pour les rattachements',maxLength:100,style:{...champ,marginTop:2,borderColor:autreManque&&!autreTxt.trim()?'#e53e3e':'#cbd5e0'},value:autreTxt,placeholder:'Quel outil ou quelle nature ?',onChange:e=>setAutreTxt(e.target.value)})),
@@ -2949,7 +2950,7 @@ function SuiviCollegues({atelier}){
             x.statut==='incomplet'&&badge('Nom manquant','#991b1b','#fee2e2'),
           x.statut==='refuse'&&badge('Ligne refusée : '+x.erreur,'#991b1b','#fee2e2'),
             x.memeNom&&badge('même nom qu\'une autre fiche : à vérifier','#92400e','#fef3c7')))),
-        CE('button',{type:'button',style:{...bouton,marginTop:10},onClick:enregistrer},'Rattacher '+Object.keys(coches).filter(k=>coches[k]).length+' collègue(s)'))));
+        CE('button',{type:'button',style:{...bouton,marginTop:10},onClick:enregistrer},'Rattacher '+Object.keys(coches).filter(k=>coches[k]).length+' collègue(s)')))));
 }
 // « Autre » affiché avec sa précision (champ libre, 100 caractères).
 function suiviLibOutils(r){return(r.outils||[]).map(o=>o==='Autre'&&r.autre?'Autre ('+r.autre+')':o).join(', ');}
