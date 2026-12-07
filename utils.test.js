@@ -1591,6 +1591,11 @@ describe('naissance et identité (AG-077)', () => {
     const r = rapprocherCollegues([a, b, c], []);
     assert.deepEqual(r.map(x => x.statut), ['refuse', 'refuse', 'refuse']);
   });
+  it('import : une date illisible est refusée en nommant la valeur lue (07/12/2026)', () => {
+    const [a, b] = analyserListeCollegues('DU TEST;Alice;;;;11-08-85\nDU TEST;Bob;;;;03-22-67');
+    assert.match(a.erreur, /« 11-08-85 »/); assert.match(b.erreur, /« 03-22-67 »/);
+    assert.equal(rapprocherCollegues([a], [])[0].statut, 'refuse');
+  });
   it('import : guillemets CSV (séparateur dans une adresse, guillemet doublé)', () => {
     const [l] = analyserListeCollegues('"DU TEST";"Alice";"Agent";"RH";"Agen";"";"";"";"1 rue X; bât ""B"", Agen"');
     assert.equal(l.adresse, '1 rue X; bât "B", Agen');

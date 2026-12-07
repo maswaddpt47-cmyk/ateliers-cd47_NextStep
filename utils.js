@@ -489,7 +489,7 @@ function analyserListeCollegues(texte) {
     if (v.telephone) r.telephone = suiviTelephone(v.telephone); if (v.mail) r.mail = v.mail; if (v.adresse) r.adresse = v.adresse;
     // Refus motivé, jamais d'omission silencieuse : date illisible, contact invalide, colonne décalée (un mail ou un numéro dans Fonction/Service/Site).
     const decale = [r.fonction, r.service, r.site].some(x => /@/.test(x) || /^[0-9 +().\-]{6,}$/.test(x));
-    if (v.naissance && !naiss) r.erreur = 'Date de naissance illisible (JJ/MM/AAAA, depuis 1940).';
+    if (v.naissance && !naiss) r.erreur = 'Date de naissance illisible : « ' + String(v.naissance).trim().slice(0, 20) + ' » (attendu JJ/MM/AAAA, depuis 1940).';
     else if (suiviContactRaison(r)) r.erreur = suiviContactRaison(r);
     else if (decale) r.erreur = 'Colonnes décalées : un mail ou un numéro se trouve dans Fonction, Service ou Site (ligne non importée).';
     return r;
