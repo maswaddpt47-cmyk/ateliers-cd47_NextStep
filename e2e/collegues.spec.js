@@ -139,10 +139,11 @@ test('Volet — Collègues : cocher « Autre » avant de rattacher ouvre un cham
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await serveur(page);
   const volet = await ouvrirOnglet(page, baseURL, DEUX);
+  await expect(volet.getByLabel('Autre', { exact: true })).toHaveCount(0);   // les outils n'apparaissent qu'avec la recherche ou le collage
+  await volet.getByLabel('Rechercher un collègue à rattacher').fill('exemple');
   await expect(volet.locator('[data-autre-groupe]')).toHaveCount(0);
   await volet.getByLabel('Autre', { exact: true }).check();
   await expect(volet.locator('[data-autre-groupe]')).toHaveCount(1);
-  await volet.getByLabel('Rechercher un collègue à rattacher').fill('exemple');
   await volet.locator('[data-propose="sf_bob"]').click();
   await expect(volet.locator('[data-rattache="sf_bob"]')).toHaveCount(0);   // précision vide : refus
   await volet.locator('[data-autre-groupe]').fill('Imprimante');
@@ -178,6 +179,8 @@ test('Volet — Collègues : outils précochés d\'après le thème, un seul cho
   await page.getByText('Teams et messagerie').first().click();
   const volet = page.locator('.side-panel.open');
   await volet.getByRole('tab', { name: /Collègues/ }).click();
+  await expect(volet.getByLabel('Mail pro')).toHaveCount(0);   // caché tant que « Coller la liste » n'est pas activé
+  await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
   await expect(volet.getByLabel('Teams / visio')).toBeChecked();
   await expect(volet.getByLabel('Mail pro')).toBeChecked();
   await expect(volet.getByLabel('Intranet')).not.toBeChecked();
