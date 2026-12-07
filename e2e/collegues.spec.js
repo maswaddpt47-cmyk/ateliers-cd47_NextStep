@@ -225,6 +225,8 @@ test('Page Collègues : vue d\'ensemble, recherche, suites ouvertes comptées', 
   await expect(page.locator('[data-fiche]')).toHaveCount(2);
   await expect(page.locator('[data-fiche="sf_zoe"]')).toContainText('2 ateliers');
   await expect(page.locator('[data-fiche="sf_zoe"]')).toContainText('1 suite ouverte');
+  await expect(page.locator('[data-dernieres-dates="sf_zoe"]')).toContainText('01/12/2026');
+  await expect(page.locator('[data-dernieres-dates="sf_zoe"] > div')).toHaveCount(2);
   await expect(page.locator('[data-fiche="sf_bob"]')).toContainText('1 atelier');
   await page.getByLabel('Rechercher un collègue').fill('rh');
   await expect(page.locator('[data-fiche]')).toHaveCount(1);

@@ -3087,6 +3087,8 @@ function VueCollegues({entries}){
   const resume=suiviResume(data),liste=suiviChercher(resume,q);
   const nbSuites=resume.reduce((n,f)=>n+f.suites.length,0);
   const atelier=id=>(entries||[]).find(e=>e._id===id);
+  // Dates des deux derniers ateliers d'une fiche : date de l'atelier tel qu'il est aujourd'hui, à défaut la copie du rattachement.
+  const dernieresDates=f=>data.rattachements.filter(r=>r.ficheId===f.id).map(r=>{const a=atelier(r.atelierId)||{};return {d:String(a.date||r.date||''),t:String(a.thematique||'').trim()};}).filter(x=>x.d).sort((x,y)=>y.d.localeCompare(x.d)).slice(0,2);
   const ecrire=d=>{setData(d);suiviEcrire(d);};
   const bouton={padding:'7px 12px',borderRadius:8,border:'none',background:'#1e3a8a',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'};
   const champ={width:'100%',padding:'7px 10px',border:'1px solid #cbd5e0',borderRadius:6,fontSize:13,boxSizing:'border-box'};
@@ -3145,6 +3147,7 @@ function VueCollegues({entries}){
           CE('strong',{style:{fontSize:14}},(f.prenom?f.prenom+' ':'')+f.nom+(f.annee?' ('+f.annee+')':'')),
           CE('span',{style:{fontSize:12,color:'#718096'}},[f.fonction,f.service,f.site].filter(Boolean).join(' · ')),
           CE('span',{style:{marginLeft:'auto',fontSize:11,fontWeight:700,color:'#1e40af',background:'#dbeafe',borderRadius:6,padding:'1px 6px'}},f.nbAteliers+' atelier'+(f.nbAteliers>1?'s':'')),
+          dernieresDates(f).length>0&&CE('div',{'data-dernieres-dates':f.id,style:{flexBasis:'100%',fontSize:11,color:'#4a5568',paddingLeft:20}},dernieresDates(f).map((x,i)=>CE('div',{key:i},fmtDate(x.d)+(x.t?' — '+x.t:'')))),
           f.suites.length>0&&CE('span',{style:{fontSize:11,fontWeight:700,color:'#92400e',background:'#fef3c7',borderRadius:6,padding:'1px 6px'}},f.suites.length+' suite'+(f.suites.length>1?'s':'')+' ouverte'+(f.suites.length>1?'s':''))),
         ouverte===f.id&&ident&&CE('div',{style:{padding:'4px 12px 12px'}},
           CE('div',{style:{display:'flex',gap:8,margin:'2px 0 8px'}},
