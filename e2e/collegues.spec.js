@@ -87,6 +87,7 @@ test('Volet — Collègues : une fiche datée de même nom, ligne sans date : à
   await volet.getByRole('button', { name: /Coller la liste des présents/ }).click();
   await volet.getByLabel('Liste des présents').fill('DU TEST Alice');
   await volet.getByRole('button', { name: 'Analyser la liste' }).click();
+  await expect(volet.getByLabel('Importer un fichier de liste')).toHaveCount(0);   // le volet ne rattache que : pas d'import de fichier ici
   const ligne = volet.locator('[data-ligne="a_confirmer"]');
   await expect(ligne).toContainText('coche si c\'est la même personne');
   await expect(ligne.locator('input')).not.toBeChecked();

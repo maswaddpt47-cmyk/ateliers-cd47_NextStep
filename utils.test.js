@@ -1562,6 +1562,12 @@ describe('naissance et identité (AG-077)', () => {
     const r = rapprocherCollegues([l], [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05' }]);
     assert.equal(r[0].statut, 'nouveau');
   });
+  it('import : l\'en-tête du masque vierge « Date de naissance (JJ/MM/AAAA) » est reconnu ; un téléphone sans son 0 (Excel) le retrouve (07/12/2026)', () => {
+    const [l] = analyserListeCollegues('Nom;Prénom;Fonction;Service;Site;Date de naissance (JJ/MM/AAAA);Téléphone;Mail;Adresse\nDU TEST;Alice;Agent;RH;Agen;15/05/1966;624275828;a@b.fr;1 rue X');
+    assert.deepEqual([l.naissance, l.telephone, l.erreur], ['1966-05-15', '0624275828', undefined]);
+    const [m, n, o] = analyserListeCollegues('DU TEST;Bob;;;;;0611223344\nDU TEST;Cleo;;;;;+33 6 11 22 33 44\nDU TEST;Dan;;;;;611223344');
+    assert.deepEqual([m.telephone, n.telephone, o.telephone], ['0611223344', '+33 6 11 22 33 44', '0611223344']);
+  });
   it('suiviCsvGdin : date en JJ/MM/AAAA et contacts de l\'appareil', () => {
     const csv = suiviCsvGdin({ fiches: [{ id: 'f1', nom: 'DU TEST', prenom: 'Alice', naissance: '1975-03-05', fonction: 'Agent', service: 'RH', site: 'Agen' }], rattachements: [] }, { f1: { telephone: '06', mail: 'a@b.fr', adresse: '1 rue X' } });
     assert.equal(csv.split('\r\n')[1], '"DU TEST";"Alice";"05/03/1975";"06";"a@b.fr";"1 rue X";"Agent";"RH";"Agen"');

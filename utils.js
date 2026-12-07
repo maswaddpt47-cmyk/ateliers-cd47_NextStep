@@ -463,6 +463,11 @@ function decouperLigneCsv(ligne, sep) {   // guillemets CSV : un séparateur ent
 // En-têtes reconnus (comparés sans accent ni casse) → champ. Un export GDIN et le modèle ont des ordres différents : on lit par nom.
 const SUIVI_ENTETES = { nom: 'nom', prenom: 'prenom', prenoms: 'prenom', fonction: 'fonction', service: 'service', site: 'site', 'date de naissance': 'naissance', naissance: 'naissance', telephone: 'telephone', tel: 'telephone', mail: 'mail', email: 'mail', courriel: 'mail', adresse: 'adresse' };
 const SUIVI_ORDRE = ['nom', 'prenom', 'fonction', 'service', 'site', 'naissance', 'telephone', 'mail', 'adresse'];   // ordre sans en-tête
+// Excel retire le 0 initial d'un numéro lu comme nombre : 9 chiffres commençant par 1-9, sans indicatif, retrouvent leur 0 (07/12/2026).
+function suiviTelephone(t) {
+  const s = String(t == null ? '' : t).trim();
+  return /^[1-9]([ .\-]?\d){8}$/.test(s) ? '0' + s : s;
+}
 function analyserListeCollegues(texte) {
   const lignes = String(texte == null ? '' : texte).split(/\r?\n/).map(l => l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
   if (!lignes.length) return [];
@@ -471,7 +476,7 @@ function analyserListeCollegues(texte) {
   if (sep) {
     const e = decouperLigneCsv(lignes[0], sep).map(normCollegue);
     if (e[0] === 'nom' && (e[1] === 'prenom' || e[1] === 'prenoms')) {   // première ligne = en-tête : colonnes lues par nom, inconnues ignorées
-      ordre = e.map(x => SUIVI_ENTETES[x] || ''); debut = 1;
+      ordre = e.map(x => SUIVI_ENTETES[x] || (/^date de naissance\b/.test(x) ? 'naissance' : /^(telephone|tel)\b/.test(x) ? 'telephone' : '')); debut = 1;   // « Date de naissance (JJ/MM/AAAA) » du masque vierge
     }
   }
   return lignes.slice(debut).map(l => {
@@ -481,7 +486,7 @@ function analyserListeCollegues(texte) {
     const np = v.prenom ? { nom: v.nom || '', prenom: v.prenom } : nomPrenom(v.nom || '');   // prénom absent : « Prénom NOM » dans la première colonne
     const r = { ...np, fonction: v.fonction || '', service: v.service || '', site: v.site || '' };
     const naiss = naissanceDepuisTexte(v.naissance); if (naiss) r.naissance = naiss;
-    if (v.telephone) r.telephone = v.telephone; if (v.mail) r.mail = v.mail; if (v.adresse) r.adresse = v.adresse;
+    if (v.telephone) r.telephone = suiviTelephone(v.telephone); if (v.mail) r.mail = v.mail; if (v.adresse) r.adresse = v.adresse;
     // Refus motivé, jamais d'omission silencieuse : date illisible, contact invalide, colonne décalée (un mail ou un numéro dans Fonction/Service/Site).
     const decale = [r.fonction, r.service, r.site].some(x => /@/.test(x) || /^[0-9 +().\-]{6,}$/.test(x));
     if (v.naissance && !naiss) r.erreur = 'Date de naissance illisible (JJ/MM/AAAA, depuis 1940).';
@@ -1570,6 +1575,6 @@ if (typeof module !== 'undefined') {
   debutApres1530, ferieDe, atelierUnJourFerie, cleCommune,
   vacancesDe, atelierCollege, atelierEnVacancesCollege, atelierCollegeHorsCalendrier,
   encoderOlk, decoderOlk, OLK_MAX,
-    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, naissanceValide, naissanceDepuisTexte, suiviContactRaison, suiviCsvGdin, suiviMemeIdentite, cleGraphie, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
+    presentsSuperieursInscrits, alignerInscrits, SUIVI_OUTILS, SUIVI_NATURES, SUIVI_RESOLU, normCollegue, cleCollegue, anneeNaissanceValide, naissanceValide, naissanceDepuisTexte, suiviContactRaison, suiviCsvGdin, suiviTelephone, suiviMemeIdentite, cleGraphie, suiviDiff, suiviValeursConnues, suiviCanon, analyserListeCollegues, rapprocherCollegues, outilsPourTheme, decoderFichierListe, suiviStats, suiviPeriode, suiviSuiteOuverte, suiviSupprimerFiche, suiviMajFiche, suiviMajRattachement, suiviRetirerRattachement, suiviRaisonRefusFiche, suiviResume, suiviChercher, suiviCsv, dureeVide, planifiePasse, jourParis, pagePerimee, resumeAvisAteliers, AVIS_GRAPHES_CHOIX, lienPartageValide, lienPartageRaison, liensAtelier, LIENS_MAX, maxNAteliers, nouveauxDepuis,
   };
 }
