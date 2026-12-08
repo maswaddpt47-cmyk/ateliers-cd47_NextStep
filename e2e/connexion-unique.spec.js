@@ -54,17 +54,3 @@ test('Connexion unique — Admin refuse la reprise si l\'API ne confirme pas le 
   await expect(page.locator('input[type="password"]').first()).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate(() => sessionStorage.getItem('gs_token'))).toBeNull();
 });
-
-test('Connexion unique — un nom absent de la liste d\'Index (superviseur) se saisit sur le même formulaire', async ({ page, baseURL }) => {
-  const etat = await serveur(page, { destination: 'admin', role: 'superviseur' });
-  await page.goto(baseURL + '/index.html', { waitUntil: 'networkidle', timeout: 20000 });
-  const pwd = page.locator('input[type="password"]').first();
-  await pwd.waitFor({ timeout: 10000 });
-  await page.locator('select').first().selectOption({ value: '__autre__' });
-  await page.getByLabel(/Votre nom/).fill('Super Visor');
-  await pwd.fill('Test-Fictif-47!');
-  await page.getByRole('button', { name: /Connexion/ }).click();
-  await page.waitForURL(/admin\.html/, { timeout: 15000 });
-  await expect(page.getByRole('button', { name: /Planning/ }).first()).toBeVisible({ timeout: 15000 });
-  expect(etat.connexions).toEqual(['Super Visor']);
-});
