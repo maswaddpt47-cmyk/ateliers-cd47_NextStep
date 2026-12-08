@@ -61,12 +61,17 @@ test('Admin — l\'onglet « Listes » est réservé à l\'admin : visible pour 
   await page.waitForURL(/admin\.html/, { timeout: 15000 });
   await expect(page.getByRole('button', { name: /Planning/ }).first()).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole('button', { name: /Listes/ }).first()).toBeVisible();   // garde : l'écran Admin est bien atteint
+  for (const n of [/Sauvegardes/, /Connexions/, /Corbeille/, /Tickets/]) await expect(page.getByRole('button', { name: n }).first()).toBeVisible();
   const page2 = await page.context().newPage();
   await serveur(page2, { destination: 'admin', role: 'superviseur' });
   await seConnecter(page2, baseURL);
   await page2.waitForURL(/admin\.html/, { timeout: 15000 });
   await expect(page2.getByRole('button', { name: /Planning/ }).first()).toBeVisible({ timeout: 15000 });
   await expect(page2.getByRole('button', { name: /Listes/ })).toHaveCount(0);
+  // Superviseur : ni Sauvegardes ni Connexions ; Corbeille et Tickets gardés (08/12/2026, demande de l'utilisateur)
+  await expect(page2.getByRole('button', { name: /Sauvegardes/ })).toHaveCount(0);
+  await expect(page2.getByRole('button', { name: /Connexions/ })).toHaveCount(0);
+  for (const n of [/Corbeille/, /Tickets/]) await expect(page2.getByRole('button', { name: n }).first()).toBeVisible();
 });
 
 test('Roadmap — les superviseurs ne figurent pas parmi les conseillers dont on suit l\'activité', async ({ page, baseURL }) => {
