@@ -194,8 +194,11 @@ test('Volet — Collègues : outils précochés d\'après le thème, un seul cho
   await volet.getByLabel('Rechercher un collègue à rattacher').fill('du test');
   await volet.locator('[data-propose="sf_alice"]').click();
   await expect(volet.getByText(/Outils : .*Intranet/)).toBeVisible();
-  await volet.getByLabel('Suite à donner pour DU TEST').fill('revoir la messagerie');
-  await volet.getByLabel('Suite à donner pour DU TEST').blur();
+  await expect(volet.getByLabel('Suite à donner pour DU TEST')).toHaveCount(0);   // champ caché dans la tuile : il se saisit en dépliant la ligne
+  await volet.getByRole('button', { name: /Modifier DU TEST/ }).click();
+  await volet.getByLabel('Suite à donner').fill('revoir la messagerie');
+  await volet.getByRole('button', { name: /^Enregistrer/ }).click();
+  await expect(volet.getByText(/suite : revoir la messagerie/)).toBeVisible();
   const stock = await page.evaluate(c => JSON.parse(localStorage.getItem(c)), CLE);
   expect(stock.rattachements[0].suite).toBe('revoir la messagerie');
   expect(errs).toEqual([]);
