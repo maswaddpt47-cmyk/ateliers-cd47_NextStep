@@ -84,6 +84,7 @@ function VueLoginIndex({conseillers,onSuccess}){
   // Aucun nom présélectionné (demande de l'utilisateur, 25/09/2026) : on se
   // connectait parfois sous le nom proposé sans y prêter attention.
   const[conseiller,setConseiller]=React.useState('');
+  const[saisie,setSaisie]=React.useState(false);   // « Autre » : nom tapé à la main (AG-079 : les superviseurs ne sont pas dans la liste d'Index)
   const[pwd,setPwd]=React.useState('');
   const[show,setShow]=React.useState(false);
   const[err,setErr]=React.useState('');
@@ -102,7 +103,7 @@ function VueLoginIndex({conseillers,onSuccess}){
   const[changingPwd,setChangingPwd]=React.useState(false);
   const[showNewPwd,setShowNewPwd]=React.useState(false);
 
-  React.useEffect(()=>{ if(base.length) setConseiller(c=>base.includes(c)?c:''); },[base.join(',')]);
+  React.useEffect(()=>{ if(base.length&&!saisie) setConseiller(c=>base.includes(c)?c:''); },[base.join(',')]);
 
   React.useEffect(()=>{
     if(!lockUntil||lockUntil<=Date.now())return;
@@ -226,10 +227,12 @@ function VueLoginIndex({conseillers,onSuccess}){
             CE('form',{autoComplete:'on',action:'#',onSubmit:e=>{e.preventDefault();handleSubmit();}},
             CE('input',{type:'text',name:'username',autoComplete:'username',value:conseiller,readOnly:true,tabIndex:-1,'aria-hidden':'true',style:{position:'absolute',left:'-9999px'}}),
             CE('label',{className:'accueil-label'},'Qui êtes-vous ?'),
-            CE('select',{className:'accueil-select',value:conseiller,onChange:e=>setConseiller(e.target.value)},
+            CE('select',{className:'accueil-select',value:saisie?'__autre__':conseiller,onChange:e=>{if(e.target.value==='__autre__'){setSaisie(true);setConseiller('');}else{setSaisie(false);setConseiller(e.target.value);}}},
               CE('option',{value:''},'— Choisir votre nom —'),
-              base.map(c=>CE('option',{key:c,value:c},c))
+              base.map(c=>CE('option',{key:c,value:c},c)),
+              CE('option',{value:'__autre__'},'Mon nom n\'est pas dans la liste…')
             ),
+            saisie&&CE('input',{type:'text','aria-label':'Votre nom, tel qu\'il est enregistré',placeholder:'Votre nom, tel qu\'enregistré',value:conseiller,onChange:e=>setConseiller(e.target.value),style:{width:'100%',padding:'10px 14px',border:'1px solid var(--border)',borderRadius:8,fontSize:14,outline:'none',boxSizing:'border-box',marginTop:8,background:'var(--surface)',color:'var(--text)'}}),
             CE('div',{style:{position:'relative',margin:'10px 0'}},
               CE('input',{
                 type:show?'text':'password',name:'password',id:'mdp-connexion-index',autoComplete:'current-password',placeholder:'Mot de passe',value:pwd,
@@ -680,7 +683,7 @@ function App(){
   if(!authed){
     return CE(VueLoginIndex,{
       conseillers:loginConseillers,
-      onSuccess:(nom,res)=>{ try{ localStorage.setItem(lsKey('idx_derniere_activite'),String(Date.now())); }catch(_){} window.onLoginSuccess(nom,res); setAuthed(true); handleChoixConseiller(nom, true); }
+      onSuccess:(nom,res)=>{ try{ localStorage.setItem(lsKey('idx_derniere_activite'),String(Date.now())); }catch(_){} window.onLoginSuccess(nom,res); if(res&&res.destination==='admin'){ try{ sessionStorage.setItem('gs_vers_admin','1'); }catch(_){} location.replace('admin.html'); return; } setAuthed(true); handleChoixConseiller(nom, true); }
     });
   }
 

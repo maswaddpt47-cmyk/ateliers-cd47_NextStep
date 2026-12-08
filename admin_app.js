@@ -558,7 +558,28 @@ const LOGS_KEY = lsKey('adm_logs');
   },[entries]);
 
   const[role,setRole]=React.useState('');
+  // Arrivée depuis la page de connexion unique (AG-079) : la session ouverte dans l'onglet est reprise, mais le droit
+  // Admin est confirmé par l'API (getComptes rend le rôle des comptes aux seuls accès Admin) avant d'afficher quoi que ce soit.
+  const[arrivee,setArrivee]=React.useState(()=>{try{return sessionStorage.getItem('gs_vers_admin')==='1'&&!!window.authToken.get();}catch(_){return false;}});
+  React.useEffect(()=>{
+    if(!arrivee)return;
+    try{sessionStorage.removeItem('gs_vers_admin');}catch(_){}
+    let annule=false;
+    const nom=sessionStorage.getItem('gs_moi')||'',r=window.authToken.getRole();
+    const refus=()=>{if(annule)return;window.authToken.clear();setArrivee(false);};
+    apiFetch('getComptes',{source:'admin'}).then(res=>{
+      if(annule)return;
+      const ok=res&&res.ok&&Array.isArray(res.comptes)&&res.comptes.some(c=>c&&c.role)&&(r==='admin'||r==='superviseur');
+      if(!ok){refus();return;}
+      touchSession();setAuth(true);setRole(r);
+      const key=r==='superviseur'?'admin':nom;
+      if(nom){localStorage.setItem(lsKey('adm_conseiller'),key);setAdminConseiller(key);}
+      setArrivee(false);
+    }).catch(refus);
+    return()=>{annule=true;};
+  },[]);
   const veilleKo=etatVeille(useVeille(auth&&(role==='admin'||role==='superviseur')))===false;
+  if(arrivee)return CE('div',{className:'login-wrap'},CE('div',{className:'login-card'},CE(AttenteGAS,{titre:'Ouverture de l\'Admin…'})));
   if(jetonReinit)return CE('div',{className:'login-wrap'},CE('div',{className:'login-card'},CE(VueReinitMotDePasse,{jeton:jetonReinit,onFini:()=>setJetonReinit(null)})));
   if(!auth)return CE(AdminLogin,{onLogin:(r,nom)=>{setAuth(true);setRole(r||'user');const key=r==='superviseur'?'admin':nom;if(nom){localStorage.setItem(lsKey('adm_conseiller'),key);setAdminConseiller(key);}},savedName:adminConseiller,onResetProfil:()=>{localStorage.removeItem(lsKey('adm_conseiller'));setAdminConseiller('');},conseillers:loginConseillers,indispo:apiIndispo})
 
