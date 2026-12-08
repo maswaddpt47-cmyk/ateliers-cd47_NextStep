@@ -294,6 +294,9 @@ function App(){
     statuts:[...STATUTS_DEFAULT],conseillers:[...CONSEILLERS_DEFAULT],
     publics:[...PUBLICS_DEFAULT],materiels:[...MATERIELS_DEFAULT],structures:[]
   });
+  // Superviseurs : ils pilotent, ils n'animent pas — hors des vues d'activité des conums (demande de l'utilisateur, 08/12/2026).
+  const[superviseurs,setSuperviseurs]=React.useState([]);
+  const conseillersActivite=React.useMemo(()=>(lists.conseillers||[]).filter(c=>!superviseurs.includes(c)),[lists.conseillers,superviseurs]);
   const[lastSync,setLastSync]      = React.useState(null);
   const[online,setOnline]          = React.useState(navigator.onLine);
   const[showPicker,setShowPicker]   = React.useState(false);
@@ -469,7 +472,7 @@ function App(){
           materiels:(Array.isArray(l.materiels)&&l.materiels.length)?l.materiels:[...MATERIELS_DEFAULT],
           structures:Array.isArray(l.structures)?l.structures:[]
         };
-        setLists(nl);STATUTS=[...nl.statuts];CONSEILLERS=[...nl.conseillers];PUBLICS=[...nl.publics];MATERIELS=[...nl.materiels];STRUCTURES=[...nl.structures];
+        if(Array.isArray(data.superviseurs))setSuperviseurs(data.superviseurs);setLists(nl);STATUTS=[...nl.statuts];CONSEILLERS=[...nl.conseillers];PUBLICS=[...nl.publics];MATERIELS=[...nl.materiels];STRUCTURES=[...nl.structures];
       }
       const visibilite=data.visibility?visibiliteEffective(data.visibility):visibility;
       if(data.visibility)setVisibility(visibilite);
@@ -664,7 +667,7 @@ function App(){
     setPrefillData({...rest});setEditingId(null);setView('saisie');
   }
 
-  const conseillerActifs = lists.conseillers.filter(c=>!inactifsSet.has(c));
+  const conseillerActifs = conseillersActivite.filter(c=>!inactifsSet.has(c));
 
   // ── Vue Accueil ───────────────────────────────────────────────
   // maintenance===null (getAll pas encore revenu) est traité comme "pas en
@@ -721,7 +724,7 @@ function App(){
               // getAll. AttenteGAS dit où on en est, avec un compteur.
               loading&&CE(AttenteGAS,null),
               !loading&&entries.length>0&&CE('div',{className:'accueil-stats'},
-                lists.conseillers.map(c=>{
+                conseillersActivite.map(c=>{
                   const n=statsMois[c]||0;
                   const prev=statsPrev[c]||0;
                   const diff=n-prev;
@@ -916,10 +919,10 @@ function App(){
           view==='agenda'&&visibility.agenda&&CE(VueAgendaSemaine,{onNouveau:visibility.saisie?handleNouveauLe:undefined,entries,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true,initConseiller:filtreConseiller,accentColor}),
           view==='planning'&&visibility.planning&&CE(VuePlanning,{annees:annee,onCycle:visibility.saisie?handleCycleCreneaux:undefined,onNouveau:visibility.saisie?handleNouveauLe:undefined,conseillerFixe:(()=>{try{return sessionStorage.getItem('gs_conseiller')||'';}catch(_){return '';}})(),entries,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true,accentColor,conseillers:conseillerActifs}),
           view==='calendrier'&&visibility.calendrier&&CE(VueCalendrier,{onNouveau:visibility.saisie?handleNouveauLe:undefined,onImportICS:visibility.saisie?handleImportICS:undefined,entries,onEdit:handleEdit,onDelete:handleDelete,onRefresh:()=>loadData(),onDuplicate:handleDuplicate,initConseiller:filtreConseiller,onResetConseiller:()=>{},canDelete:true}),
-          view==='dashboard'&&visibility.dashboard&&CE(VueDashboardTabs,{entries,anneesChargees:annee,conseillers:lists.conseillers,sansBilans:true}),
+          view==='dashboard'&&visibility.dashboard&&CE(VueDashboardTabs,{entries,anneesChargees:annee,conseillers:conseillersActivite,sansBilans:true}),
           view==='bilans'&&visibility.bilans&&CE(VueMesBilans,{entries,anneesChargees:annee}),
           view==='carte'&&visibility.carte&&CE(VueCarte,{entries,active:view==='carte'}),
-          view==='roadmap'&&visibility.roadmap&&CE(VueRoadmap,{entries,annee:anneeReference(annee),conseillers:lists.conseillers}),
+          view==='roadmap'&&visibility.roadmap&&CE(VueRoadmap,{entries,annee:anneeReference(annee),conseillers:conseillersActivite}),
           view==='gestion_ordi'&&visibility.gestion_ordi&&CE(VueGestionOrdi,{key:'go_'+(dateGestionOrdi||''),dateInitiale:dateGestionOrdi,entries,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true}),
           view==='collegues'&&CE(VueCollegues,{entries}),
           view==='bingo'&&visibility.bingo&&CE(VueBingo,{entries}),

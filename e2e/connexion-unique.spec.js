@@ -3,7 +3,7 @@
 // Serveur simulé, données fictives.
 const { test, expect } = require('@playwright/test');
 const JETON = 'e'.repeat(64);
-async function serveur(page, { destination, droitAdmin = true, role = 'admin' } = {}) {
+async function serveur(page, { destination, droitAdmin = true, role = 'admin', superviseurs = [] } = {}) {
   const etat = { connexions: [], actions: [] };
   await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
     const q = new URLSearchParams(route.request().postData() || ''); const url = route.request().url();
@@ -13,7 +13,7 @@ async function serveur(page, { destination, droitAdmin = true, role = 'admin' } 
     else if (action === 'getComptes') r = { ok: true, comptes: droitAdmin && q.get('token') === JETON
       ? [{ conseiller: 'Alice Martin', role: 'admin', actif: 'OUI' }, { conseiller: 'Bruno Durand', role: 'user', actif: 'OUI' }]
       : [{ conseiller: 'Alice Martin' }, { conseiller: 'Bruno Durand' }], maintenance: false, maintenance_msg: '' };
-    else if (action === 'getAll') r = { ok: true, entries: [], years: [2026], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand'], publics: [], materiels: [], structures: [] }, config: {}, role, comptes: [] };
+    else if (action === 'getAll') r = { ok: true, entries: [], years: [2026], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand'], publics: [], materiels: [], structures: [] }, config: {}, role, comptes: [], superviseurs };
     else if (action === 'getUsageOnglets') r = { ok: true, usage: [] };
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
   });
@@ -67,4 +67,14 @@ test('Admin — l\'onglet « Listes » est réservé à l\'admin : visible pour 
   await page2.waitForURL(/admin\.html/, { timeout: 15000 });
   await expect(page2.getByRole('button', { name: /Planning/ }).first()).toBeVisible({ timeout: 15000 });
   await expect(page2.getByRole('button', { name: /Listes/ })).toHaveCount(0);
+});
+
+test('Roadmap — les superviseurs ne figurent pas parmi les conseillers dont on suit l\'activité', async ({ page, baseURL }) => {
+  await serveur(page, { destination: 'admin', role: 'admin', superviseurs: ['Bruno Durand'] });
+  await seConnecter(page, baseURL);
+  await page.waitForURL(/admin\.html/, { timeout: 15000 });
+  await page.getByRole('button', { name: /Roadmap/ }).first().click();
+  await expect(page.getByRole('heading', { name: /Roadmap/ })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Alice Martin').first()).toBeVisible();   // garde : la liste est affichée
+  await expect(page.getByText('Bruno Durand')).toHaveCount(0);
 });
