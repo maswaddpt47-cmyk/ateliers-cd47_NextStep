@@ -653,7 +653,7 @@ const LOGS_KEY = lsKey('adm_logs');
       // Groupe : Config — Listes ICI (remonté v9.3b)
       CE('div',{className:'sidebar-sep'}),
       CE('span',{className:'sidebar-group-label'},'Config'),
-      CE('button',{
+      role==='admin'&&CE('button',{
         className:'sidebar-btn sidebar-btn-listes',
         title:'Gérer les listes déroulantes',
         onClick:()=>setShowListes(true)
@@ -809,7 +809,7 @@ const LOGS_KEY = lsKey('adm_logs');
     ),
 
     // Modale listes — avec emails v9.3
-    showListes&&CE(VueListes,{
+    showListes&&role==='admin'&&CE(VueListes,{
       lists,
       onSave:handleSaveLists,
       onClose:()=>setShowListes(false),

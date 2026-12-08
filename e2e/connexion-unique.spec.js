@@ -54,3 +54,17 @@ test('Connexion unique — Admin refuse la reprise si l\'API ne confirme pas le 
   await expect(page.locator('input[type="password"]').first()).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate(() => sessionStorage.getItem('gs_token'))).toBeNull();
 });
+
+test('Admin — l\'onglet « Listes » est réservé à l\'admin : visible pour lui, absent pour un superviseur', async ({ page, baseURL }) => {
+  await serveur(page, { destination: 'admin', role: 'admin' });
+  await seConnecter(page, baseURL);
+  await page.waitForURL(/admin\.html/, { timeout: 15000 });
+  await expect(page.getByRole('button', { name: /Planning/ }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: /Listes/ }).first()).toBeVisible();   // garde : l'écran Admin est bien atteint
+  const page2 = await page.context().newPage();
+  await serveur(page2, { destination: 'admin', role: 'superviseur' });
+  await seConnecter(page2, baseURL);
+  await page2.waitForURL(/admin\.html/, { timeout: 15000 });
+  await expect(page2.getByRole('button', { name: /Planning/ }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page2.getByRole('button', { name: /Listes/ })).toHaveCount(0);
+});
