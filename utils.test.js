@@ -466,6 +466,8 @@ describe('visibiliteEffective', () => {
     assert.equal(visibiliteEffective(null).historique, true);
     assert.equal(visibiliteEffective({}).bilans, true, 'Mes bilans ouvert par défaut, masquable par l\'Admin (04/10/2026)');
     assert.equal(visibiliteEffective({ bilans: false }).bilans, false);
+    assert.equal(visibiliteEffective({}).collegues, true, 'Collègues visible par défaut (comme avant), masquable par l\'Admin (08/12/2026)');
+    assert.equal(visibiliteEffective({ collegues: false }).collegues, false);
     assert.equal(visibiliteEffective({}).corbeille, false, 'Corbeille fermée sur Index sauf ouverture explicite (comme l\'API)');
   });
 });

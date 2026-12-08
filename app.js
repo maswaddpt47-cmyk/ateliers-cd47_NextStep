@@ -803,7 +803,7 @@ function App(){
       sideBtn('carte','🗺️','Carte',visibility.carte),
       sideBtn('roadmap','🛣️','Roadmap',visibility.roadmap),
       sideBtn('gestion_ordi','🖥️','Gestion ordi',visibility.gestion_ordi),
-      sideBtn('collegues','👥','Collègues'),   // prototype du bac à sable, toujours visible
+      sideBtn('collegues','👥','Collègues',visibility.collegues),
       sideBtn('corbeille','🗑️','Corbeille',visibility.corbeille),
 
       // Titre de groupe masqué quand l'Admin a masqué tous ses onglets
@@ -924,7 +924,7 @@ function App(){
           view==='carte'&&visibility.carte&&CE(VueCarte,{entries,active:view==='carte'}),
           view==='roadmap'&&visibility.roadmap&&CE(VueRoadmap,{entries,annee:anneeReference(annee),conseillers:conseillersActivite}),
           view==='gestion_ordi'&&visibility.gestion_ordi&&CE(VueGestionOrdi,{key:'go_'+(dateGestionOrdi||''),dateInitiale:dateGestionOrdi,entries,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true}),
-          view==='collegues'&&CE(VueCollegues,{entries}),
+          view==='collegues'&&visibility.collegues&&CE(VueCollegues,{entries}),
           view==='bingo'&&visibility.bingo&&CE(VueBingo,{entries}),
           view==='corbeille'&&visibility.corbeille&&CE(VueCorbeille,null),
           view==='nouveautes'&&CE(VueNouveautes,{onVu:marquerNouveautes}),
