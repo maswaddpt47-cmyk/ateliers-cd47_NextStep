@@ -1718,6 +1718,7 @@ function VueListes({lists,onSave,onClose,emails,onSaveEmails}){
     finally{setRappelsSaving(false);}
   }
   async function handleToggleActif(nom,newActif){
+    if(!comptes[nom]){showToast('⚠️ '+nom+' n\'a pas encore de compte : clique d\'abord sur Enregistrer, puis rouvre la fenêtre pour régler le rôle et l\'accès Admin.',false);return;}
     setComptesSaving(s=>({...s,[nom]:true}));
     const existing=comptes[nom]||{role:'user'};
     try{
@@ -1728,6 +1729,7 @@ function VueListes({lists,onSave,onClose,emails,onSaveEmails}){
     finally{setComptesSaving(s=>({...s,[nom]:false}));}
   }
   async function handleSaveRole(nom,newRole){
+    if(!comptes[nom]){showToast('⚠️ '+nom+' n\'a pas encore de compte : clique d\'abord sur Enregistrer, puis rouvre la fenêtre pour régler le rôle et l\'accès Admin.',false);return;}
     setComptesSaving(s=>({...s,[nom]:true}));
     const existing=comptes[nom]||{actif:'OUI'};
     try{
