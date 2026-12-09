@@ -726,11 +726,11 @@ function outilsPourTheme(theme) {
 // Mêmes règles que l'API (api_lien_partage_valide) : https, hôte partage.lotetgaronne.fr,
 // sans identifiants ni port, sans espace ni guillemet. Un lien n'est rendu cliquable
 // qu'après ce contrôle : ni « javascript: » ni autre site.
-const LIENS_HOTES=['partage.lotetgaronne.fr'];
+const LIENS_HOTES=['partage.lotetgaronne.fr','www.mentimeter.com','www.menti.com'];   // + Mentimeter (09/12/2026)
 const LIENS_MAX=5;
 // Raison du refus d'une adresse ('' si acceptée), même règle que l'API (api_lien_partage_raison).
 // /public.php (lien de téléchargement interne de Partage47) ne s'ouvre pas, même connecté (20/11/2026).
-const LIEN_REFUS_SITE='Seule une adresse https de partage.lotetgaronne.fr est acceptée.';
+const LIEN_REFUS_SITE='Seules les adresses https de Partage47 (partage.lotetgaronne.fr) ou de Mentimeter sont acceptées.';
 const LIEN_REFUS_PUBLIC='Ce lien Partage47 ne s\'ouvre pas : copiez le lien interne du fichier (barre d\'adresse du fichier ouvert) ou son lien de partage.';
 function lienPartageRaison(url){
   const s=String(url==null?'':url).trim();

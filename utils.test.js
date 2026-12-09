@@ -1181,6 +1181,13 @@ describe('lienPartageValide et liensAtelier', () => {
       'https://u:p@partage.lotetgaronne.fr/s/a', 'https://partage.lotetgaronne.fr:8443/s/a', 'https://partage.lotetgaronne.fr/a b', '', null])
       assert.equal(lienPartageValide(u), false, String(u));
   });
+  it('accepte Mentimeter (demande de l\'utilisateur, 09/12/2026) sans élargir à ses sosies', () => {
+    for (const u of ['https://www.mentimeter.com/app/presentation/abc123', 'https://www.menti.com/alxyz123'])
+      assert.equal(lienPartageValide(u), true, u);
+    for (const u of ['http://www.mentimeter.com/app/x', 'https://www.mentimeter.com.evil.com/a', 'https://evil.com/www.mentimeter.com', 'https://u:p@www.mentimeter.com/a',
+      'https://www.mentimeter.com:8443/a', 'https://mentimeter.evil.com/a', 'https://www.mentimeter.com/a b'])
+      assert.equal(lienPartageValide(u), false, u);
+  });
   it('refuse les liens /public.php (téléchargement interne qui ne s\'ouvre pas) avec la raison dite', () => {
     const { lienPartageRaison } = require('./utils.js');
     for (const u of ['https://partage.lotetgaronne.fr/public.php/dav/files/cTwN2xSwJywsDH4/?accept=zip&files=Catalogue.pdf',
@@ -1190,7 +1197,7 @@ describe('lienPartageValide et liensAtelier', () => {
     }
     assert.equal(lienPartageRaison('https://partage.lotetgaronne.fr/index.php/apps/files/files/533140?dir=/ATELIERS/TSSI&openfile=true'), '', 'lien interne accepté');
     assert.equal(lienPartageRaison('https://partage.lotetgaronne.fr/index.php/s/public.php'), '', 'public.php ailleurs que en tête du chemin : accepté');
-    assert.match(lienPartageRaison('https://evil.com/s/a'), /Seule une adresse https/);
+    assert.match(lienPartageRaison('https://evil.com/s/a'), /Seules les adresses https/);
   });
   it('ne rend que les liens valides, en tableau, 5 au plus', () => {
     const ok = { titre: ' PIX ', url: 'https://partage.lotetgaronne.fr/index.php/s/a' };
