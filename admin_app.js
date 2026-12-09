@@ -238,6 +238,8 @@ function App(){
   // Superviseurs : ils pilotent, ils n'animent pas — hors des vues d'activité des conums (demande de l'utilisateur, 08/12/2026).
   const[superviseurs,setSuperviseurs]=React.useState([]);
   const conseillersActivite=React.useMemo(()=>(lists.conseillers||[]).filter(c=>!superviseurs.includes(c)),[lists.conseillers,superviseurs]);
+  // Les ateliers d'un superviseur sont écartés des vues d'activité (Roadmap, Planning, Dashboard) : décision AG-079 du 08/12/2026, retest du 09/12.
+  const entriesActivite=React.useMemo(()=>superviseurs.length?entries.filter(e=>!superviseurs.includes(e.conseiller)):entries,[entries,superviseurs]);
   // Chargé avant l'auth pour alimenter le dropdown de login
   const[loginConseillers,setLoginConseillers]=React.useState(CONSEILLERS_DEFAULT);
   const[apiIndispo,setApiIndispo]=React.useState(false); // getComptes injoignable (API coupée : erreur réseau côté navigateur, sans code HTTP)
@@ -733,11 +735,11 @@ const LOGS_KEY = lsKey('adm_logs');
         !loading&&!error&&CE('div',{key:view,className:'view-anim'},
           view==='historique'&&CE(VueHistorique,{key:'hist_'+adminConseiller,onOuvrirGestionOrdi:d=>{setDateGestionOrdi(d||null);setView('gestion_ordi');},entries,onEdit:handleEdit,onDelete:handleDelete,onRefresh:()=>loadData(),onDuplicate:handleDuplicate,canDelete:true,initConseiller:adminConseiller&&adminConseiller!=='admin'?adminConseiller:null,onResetConseiller:()=>{},onChangeConseiller:(c)=>{const nom=c==='Tous'?'admin':c;localStorage.setItem(lsKey('adm_conseiller'),nom);setAdminConseiller(nom);}}),
           view==='agenda'&&CE(VueAgendaSemaine,{onNouveau:handleNouveauLe,key:'agenda_'+adminConseiller,entries,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true,initConseiller:adminConseiller&&adminConseiller!=='admin'?adminConseiller:null,accentColor}),
-          view==='planning'&&CE(VuePlanning,{annees:annee,onCycle:handleCycleCreneaux,onNouveau:handleNouveauLe,entries,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true,accentColor,conseillers:conseillersActivite}),
+          view==='planning'&&CE(VuePlanning,{annees:annee,onCycle:handleCycleCreneaux,onNouveau:handleNouveauLe,entries:entriesActivite,onEdit:handleEdit,onDelete:handleDelete,onDuplicate:handleDuplicate,canDelete:true,accentColor,conseillers:conseillersActivite}),
           view==='calendrier'&&CE(VueCalendrier,{onNouveau:handleNouveauLe,onImportICS:handleImportICS,key:'cal_'+adminConseiller,entries,onEdit:handleEdit,onDelete:handleDelete,onRefresh:()=>loadData(),onDuplicate:handleDuplicate,canDelete:true,initConseiller:adminConseiller&&adminConseiller!=='admin'?adminConseiller:null,onResetConseiller:()=>{},onChangeConseiller:(c)=>{const nom=c==='Tous'?'admin':c;localStorage.setItem(lsKey('adm_conseiller'),nom);setAdminConseiller(nom);}}),
-          view==='dashboard'&&CE(VueDashboardTabs,{entries,anneesChargees:annee,conseillers:conseillersActivite}),
+          view==='dashboard'&&CE(VueDashboardTabs,{entries:entriesActivite,anneesChargees:annee,conseillers:conseillersActivite}),
           view==='carte'&&CE(VueCarte,{entries,active:view==='carte'}),
-          view==='roadmap'&&CE(VueRoadmap,{entries,annee:anneeReference(annee),conseillers:conseillersActivite}),
+          view==='roadmap'&&CE(VueRoadmap,{entries:entriesActivite,annee:anneeReference(annee),conseillers:conseillersActivite}),
           view==='bingo'&&CE(VueBingo,{entries}),
           view==='nouveautes'&&CE(VueNouveautes,{onVu:marquerNouveautes}),
           view==='anomalies'&&CE(VueAnomalies,{entries,onEdit:handleEdit,communes:window.COMMUNES_47_CACHE||[],apiFetch,showToast,addLog}),

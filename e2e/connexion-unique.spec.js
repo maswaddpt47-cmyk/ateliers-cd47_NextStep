@@ -3,7 +3,7 @@
 // Serveur simulé, données fictives.
 const { test, expect } = require('@playwright/test');
 const JETON = 'e'.repeat(64);
-async function serveur(page, { destination, droitAdmin = true, role = 'admin', superviseurs = [], visibility = {} } = {}) {
+async function serveur(page, { destination, droitAdmin = true, role = 'admin', superviseurs = [], visibility = {}, entries = [] } = {}) {
   const etat = { connexions: [], actions: [] };
   await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
     const q = new URLSearchParams(route.request().postData() || ''); const url = route.request().url();
@@ -13,7 +13,7 @@ async function serveur(page, { destination, droitAdmin = true, role = 'admin', s
     else if (action === 'getComptes') r = { ok: true, comptes: droitAdmin && q.get('token') === JETON
       ? [{ conseiller: 'Alice Martin', role: 'admin', actif: 'OUI' }, { conseiller: 'Bruno Durand', role: 'user', actif: 'OUI' }]
       : [{ conseiller: 'Alice Martin' }, { conseiller: 'Bruno Durand' }], maintenance: false, maintenance_msg: '' };
-    else if (action === 'getAll') r = { ok: true, entries: [], years: [2026], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand'], publics: [], materiels: [], structures: [] }, config: {}, visibility, role, comptes: [], superviseurs };
+    else if (action === 'getAll') r = { ok: true, entries, years: [2026], lists: { statuts: ['Planifié', 'Réalisé'], conseillers: ['Alice Martin', 'Bruno Durand'], publics: [], materiels: [], structures: [] }, config: {}, visibility, role, comptes: [], superviseurs };
     else if (action === 'getUsageOnglets') r = { ok: true, usage: [] };
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
   });
@@ -93,4 +93,47 @@ test('Visibilité — « Collègues » s\'affiche par défaut sur Index et dispa
   await seConnecter(page2, baseURL, 'Bruno Durand');
   await expect(page2.getByRole('button', { name: /Nouveau|Historique|Planning/ }).first()).toBeVisible({ timeout: 15000 });   // garde : Index est affiché
   await expect(page2.getByRole('button', { name: /Collègues/ })).toHaveCount(0);
+});
+
+// Retest Codex du 09/12/2026 (décision AG-079 du 08/12) : les ateliers d'un superviseur sont écartés de TOUTES les vues d'activité
+// (Roadmap, Planning, Dashboard), pas seulement de la liste des conseillers. Jeu fictif : 2 participations (Alice), 7 (le superviseur).
+const jour = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+const ateliersFictifs = () => [
+  { _id: 'a1', date: jour(-3), horaire: '09:00', statut: 'Réalisé', thematique: 'THEME-ALICE', commune: 'AGEN', conseiller: 'Alice Martin', inscrits: 2, presents: 2 },
+  { _id: 'b1', date: jour(-3), horaire: '14:00', statut: 'Réalisé', thematique: 'THEME-SUPERVISEUR', commune: 'NERAC', conseiller: 'Bruno Durand', inscrits: 7, presents: 7 },
+];
+for (const [vue, bouton] of [['Roadmap', /Roadmap/], ['Planning', /Planning/], ['Dashboard', /Dashboard|Tableau/]]) {
+  test(`${vue} — les ateliers d'un superviseur sont écartés (Admin)`, async ({ page, baseURL }) => {
+    await serveur(page, { destination: 'admin', role: 'admin', superviseurs: ['Bruno Durand'], entries: ateliersFictifs() });
+    await seConnecter(page, baseURL);
+    await page.waitForURL(/admin\.html/, { timeout: 15000 });
+    await page.getByRole('button', { name: bouton }).first().click();
+    await page.waitForTimeout(1500);
+    const texte = await page.locator('body').innerText();
+    expect(texte).not.toContain('THEME-SUPERVISEUR');
+    expect(texte).not.toContain('NERAC');
+    expect(texte).not.toMatch(/Bruno Durand/);
+  });
+}
+test('Roadmap — participations : 2 (Alice), pas 9 (avec le superviseur)', async ({ page, baseURL }) => {
+  await serveur(page, { destination: 'admin', role: 'admin', superviseurs: ['Bruno Durand'], entries: ateliersFictifs() });
+  await seConnecter(page, baseURL);
+  await page.waitForURL(/admin\.html/, { timeout: 15000 });
+  await page.getByRole('button', { name: /Roadmap/ }).first().click();
+  await expect(page.getByRole('heading', { name: /Roadmap/ })).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const texte = await page.locator('body').innerText();
+  expect(texte).toMatch(/(^|\n)2\s*\n\s*Participations/);   // 2 (Alice), pas 9
+  expect(texte).toMatch(/(^|\n)1\s*\n\s*Ateliers/);
+});
+test('Dashboard — chiffres sans le superviseur : 1 atelier réalisé, 2 participations (pas 2 et 9)', async ({ page, baseURL }) => {
+  await serveur(page, { destination: 'admin', role: 'admin', superviseurs: ['Bruno Durand'], entries: ateliersFictifs() });
+  await seConnecter(page, baseURL);
+  await page.waitForURL(/admin\.html/, { timeout: 15000 });
+  await page.getByRole('button', { name: /Dashboard/ }).first().click();
+  await expect(page.getByText('Participations').first()).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(1500);   // laisse les chiffres se calculer
+  const texte = await page.locator('body').innerText();
+  expect(texte).toMatch(/Participations\s*\n\s*2\s*\n/);
+  expect(texte).toMatch(/Ateliers réalisés\s*\n\s*1\s*\n/);
 });
