@@ -137,3 +137,15 @@ test('Dashboard — chiffres sans le superviseur : 1 atelier réalisé, 2 partic
   expect(texte).toMatch(/Participations\s*\n\s*2\s*\n/);
   expect(texte).toMatch(/Ateliers réalisés\s*\n\s*1\s*\n/);
 });
+
+// L'admin garde son espace Conseiller : un bouton d'Admin ouvre Index avec la même session, sans second mot de passe.
+test('Admin — un bouton « Espace conseiller » ouvre Index sans nouvelle connexion', async ({ page, baseURL }) => {
+  await serveur(page, { destination: 'admin', role: 'admin' });
+  await seConnecter(page, baseURL);
+  await page.waitForURL(/admin\.html/, { timeout: 15000 });
+  await page.getByRole('link', { name: /Espace conseiller/ }).first().click();
+  await page.waitForURL(/index\.html/, { timeout: 15000 });
+  await expect(page.getByRole('button', { name: /Nouveau|Historique|Planning/ }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('gs_token'))).not.toBeNull();
+});

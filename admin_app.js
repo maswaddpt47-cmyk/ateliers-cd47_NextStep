@@ -720,6 +720,7 @@ const LOGS_KEY = lsKey('adm_logs');
             title:'Changer d\'identité',
             style:{background:'none',border:'1px solid #e2e8f0',borderRadius:6,padding:'3px 8px',fontSize:11,color:'#718096',cursor:'pointer'}
           },'👤',CE('span',{className:'topbar-lbl'},' Changer')),
+          CE('a',{href:'index.html',title:'Ouvrir mon espace conseiller (Index), sans nouvelle connexion',style:{background:'none',border:'1px solid #e2e8f0',borderRadius:6,padding:'3px 8px',fontSize:11,color:'#718096',cursor:'pointer',textDecoration:'none'}},'🏠',CE('span',{className:'topbar-lbl'},' Espace conseiller')),
           CE('button',{
             onClick:handleLogout,
             title:'Déconnexion',
