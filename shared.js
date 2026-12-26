@@ -24,6 +24,57 @@ nav button.notif:hover{background:#b91c1c}
 .card h2{font-size:16px;font-weight:600;color:#1e3a8a;margin-bottom:16px;padding-bottom:10px;border-bottom:2px solid #e2e8f0}
 .analyse-vue .kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .analyse-vue .card,.analyse-vue .kpi{min-width:0}
+/* Essai « glass + halo » (bac à sable) : tous les onglets, jamais à l'impression. */
+@media screen{
+.neon-vue{--g-fond:linear-gradient(160deg,#e9effb,#f4f1fd 55%,#e8f7f8);--g-carte:rgba(255,255,255,.66);--g-bord:rgba(255,255,255,.9);--g-halo:rgba(59,130,246,.28);}
+html .app-main-v2.neon-vue,html .app-main.neon-vue{background:var(--g-fond)}
+[data-theme="dark"] .neon-vue{--g-fond:radial-gradient(ellipse at 15% 0%,rgba(59,130,246,.2),transparent 55%),radial-gradient(ellipse at 90% 30%,rgba(167,139,250,.16),transparent 55%),#070b18;--g-carte:rgba(20,29,52,.72);--g-bord:rgba(147,197,253,.18);--g-halo:rgba(77,159,255,.45)}
+.neon-vue .kpi{background:var(--g-carte)!important}
+.neon-vue .card{background:var(--g-carte)}
+.neon-vue .card,.neon-vue .kpi{border:1px solid var(--g-bord);border-radius:18px;box-shadow:0 0 34px -14px var(--g-halo),inset 0 1px 0 var(--g-bord)}
+.neon-vue .kpi{border-left-width:4px}
+[data-theme="dark"] .neon-vue .kpi div:not(.val):not(.kpi-trend){color:#cbd5e1!important}
+[data-theme="dark"] .neon-vue .kpi .val{filter:brightness(1.35)}
+.neon-vue{--g-n1:#2563eb;--g-n2:#7c3aed}
+[data-theme="dark"] .neon-vue{--g-n1:#22d3ee;--g-n2:#a78bfa;--g-fond:radial-gradient(ellipse 90% 520px at 0% 0%,rgba(37,99,235,.5),transparent 70%),radial-gradient(ellipse 90% 600px at 100% 35%,rgba(124,58,237,.42),transparent 70%),radial-gradient(ellipse 90% 600px at 0% 75%,rgba(8,145,178,.38),transparent 70%),#050814}
+.neon-vue .card{border:1.5px solid var(--g-n1);box-shadow:0 0 18px -2px var(--g-n1),inset 0 0 24px -16px var(--g-n1)}
+.neon-vue .card:nth-of-type(even){border-color:var(--g-n2);box-shadow:0 0 18px -2px var(--g-n2),inset 0 0 24px -16px var(--g-n2)}
+[data-theme="dark"] .neon-vue .card h2{color:var(--g-n1)!important;text-shadow:0 0 12px var(--g-n1);border-bottom-color:var(--g-n1)}
+[data-theme="dark"] .neon-vue .card:nth-of-type(even) h2{color:var(--g-n2)!important;text-shadow:0 0 12px var(--g-n2);border-bottom-color:var(--g-n2)}
+.neon-vue .kpi{border-width:1.5px 1.5px 1.5px 4px;box-shadow:0 0 20px -4px var(--g-n1)}
+[data-theme="dark"] .neon-vue .kpi .val{text-shadow:0 0 14px currentColor}
+/* Liserés néon des blocs qui ne sont pas des .card : Bilans, Historique, Bingo, Admin. */
+.neon-vue .neon-bloc,.neon-vue .search-always,.neon-vue .filter-panel-v2,.neon-vue .bingo-card:not(.selected),.neon-vue .admin-section{border:1.5px solid var(--nc,var(--g-n1));box-shadow:0 0 16px -3px var(--nc,var(--g-n1))!important}
+.neon-vue .atelier-card-v2{border:1.5px solid var(--c,var(--g-n1));border-left-width:4px;box-shadow:0 0 16px -4px var(--c,var(--g-n1))!important}
+/* Mise en page commune : angles 14 px, intérieur 16 px, un seul style de titre de bloc. */
+.neon-vue .card,.neon-vue .kpi,.neon-vue .neon-bloc,.neon-vue .kpi-mini,.neon-vue .kpi-mini-v2,.neon-vue .search-always,.neon-vue .filter-panel-v2,.neon-vue .conseiller-bar-v2,.neon-vue .alerte-retard-v2,.neon-vue .atelier-card-v2,.neon-vue .admin-section{border-radius:14px!important}
+.neon-vue .card,.neon-vue .admin-section,.neon-vue .atelier-card-v2{padding:16px}
+.neon-vue .card h2,.neon-vue .admin-section h3{font-size:16px!important;font-weight:700!important;color:#1e3a8a}
+[data-theme="dark"] .neon-vue .admin-section h3{color:var(--g-n1)}
+/* Mini-KPI (Agenda, Roadmap, Calendrier, Historique) : même habillage que les tuiles de la Synthèse. */
+.neon-vue .kpi-mini,.neon-vue .kpi-mini-v2,.neon-vue .neon-tuile{background:var(--g-carte)!important;border:1.5px solid var(--g-bord);border-left:4px solid var(--nc,var(--kc,var(--g-n1)));border-radius:14px!important;box-shadow:0 0 20px -4px var(--g-n1)!important}
+[data-theme="dark"] .neon-vue .kpi-mini .v,[data-theme="dark"] .neon-vue .kpi-mini-v2 b,[data-theme="dark"] .neon-vue .neon-tuile .v{filter:brightness(1.6);text-shadow:0 0 14px currentColor}
+[data-theme="dark"] .neon-vue .kpi-mini .l,[data-theme="dark"] .neon-vue .kpi-mini-v2 span,[data-theme="dark"] .neon-vue .kpi-mini-v2 small,[data-theme="dark"] .neon-vue .neon-tuile .l{color:#cbd5e1!important}
+.neon-vue .tuiles-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.neon-vue .tuiles-agenda{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))}
+.neon-vue .tuiles-agenda>*{text-align:left!important;min-width:0}
+.neon-vue .tuiles-agenda .v{font-size:28px!important}
+@media(max-width:600px){.neon-vue .tuiles-4,.neon-vue .tuiles-agenda{grid-template-columns:repeat(2,minmax(0,1fr))}.neon-vue .tuiles-agenda>*:last-child:nth-child(odd){grid-column:1/-1}}
+/* Cases de journée (Agenda, Calendrier) : contour net. */
+.neon-vue .cal-cell,.neon-vue .ag-jour,.neon-vue .ag-case{border:1.5px solid #b6c2d4!important}
+.neon-vue .ag-jour{border-bottom:0!important}
+.neon-vue .ag-case{border-top:0!important}
+.neon-vue .ag-case-pm{border-bottom:1.5px solid #b6c2d4!important;border-top:1.5px solid #b6c2d4!important}
+.neon-vue .cal-cell-empty{border-style:dashed!important}
+[data-theme="dark"] .neon-vue .cal-cell,[data-theme="dark"] .neon-vue .ag-jour,[data-theme="dark"] .neon-vue .ag-case{border-color:#64748b!important}
+[data-theme="dark"] .neon-vue .ag-jour,[data-theme="dark"] .neon-vue .ag-case{background:var(--surface)!important}
+[data-theme="dark"] .neon-vue .ag-num{color:var(--text)!important}
+.neon-vue .card.road-frise{border-width:2px;box-shadow:0 0 24px 0 var(--g-n2),inset 0 0 24px -16px var(--g-n2)}
+.neon-vue .card.road-frise{border-color:var(--g-n2)}
+[data-theme="dark"] .neon-vue .road-frise th{background:var(--surface-2)!important}
+[data-theme="dark"] .neon-vue .road-periode{background:var(--g-carte)!important}
+[data-theme="dark"] .neon-vue .road-periode>span{color:#cbd5e1!important}
+}
 @media(max-width:600px){.analyse-vue .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.analyse-vue .dashboard-charts{grid-template-columns:minmax(0,1fr)!important}}
 .analyse-note{font-size:12px;line-height:1.6;color:var(--text,#475569);margin:0 0 12px}
 .ec-liquid-glass{position:relative;border-radius:18px;background:radial-gradient(ellipse at 12% 0%,rgba(255,255,255,.95),transparent 65%),linear-gradient(135deg,rgba(219,234,254,.38),rgba(255,255,255,.3) 48%,rgba(204,251,241,.24));box-shadow:inset 0 1px 1px rgba(255,255,255,.95),inset 0 -1px 1px rgba(148,163,184,.2),0 5px 16px rgba(30,64,100,.06);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
@@ -2375,11 +2426,11 @@ function VueSaisie({entries,onSaved,onNewEntry,lists,editingId,onClearEdit,prefi
   const sStyle=(err)=>({...iStyle(err),cursor:'pointer',appearance:'auto'});
   const nStyle=()=>({...iStyle(false),fontSize:18,fontWeight:700,textAlign:'center'});
   const taStyle=(err)=>({...iStyle(err),minHeight:84,resize:'vertical'});
-  const secStyle={background:'#fff',borderRadius:14,padding:'18px 20px',marginBottom:12,boxShadow:'0 1px 4px rgba(0,0,0,.07)',borderTop:`3px solid ${ac}`};
+  const secStyle={background:'#fff',borderRadius:14,padding:16,marginBottom:12,boxShadow:'0 1px 4px rgba(0,0,0,.07)',borderTop:`3px solid ${ac}`};
 
   // ── Statut pills ─────────────────────────────────────────
   const SDOTS={'Planifié':'#3b82f6','Réalisé':'#22c55e','Annulé':'#ef4444','Reporté':'#f59e0b','Non réalisé':'#94a3b8'};
-  const statutPills=CE('div',{style:secStyle},
+  const statutPills=CE('div',{className:'neon-bloc',style:secStyle},
     Lbl({t:'Statut *',err:!!errors.statut}),
     errors.statut&&CE('span',{style:{color:'#e53e3e',fontSize:11,fontWeight:600,display:'block',marginBottom:6}},errors.statut),
     CE('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},
@@ -2526,7 +2577,7 @@ function VueSaisie({entries,onSaved,onNewEntry,lists,editingId,onClearEdit,prefi
       // Statut pills
       statutPills,
       // Date / Horaire / Durée (AM/PM calculé d'après l'horaire, AG-018)
-      CE('div',{style:secStyle},
+      CE('div',{className:'neon-bloc',style:secStyle},
         CE('div',{className:'sf-ligne-date',style:{display:'grid',gridTemplateColumns:'1fr 1fr 100px',gap:12}},
           CE('div',null,
             Lbl({t:'Date *',err:!!errors.date}),
@@ -2548,15 +2599,15 @@ function VueSaisie({entries,onSaved,onNewEntry,lists,editingId,onClearEdit,prefi
         )
       ),
       // Champs communs
-      CE('div',{style:secStyle},champsCommuns(form,set,errors,entries,[form.date])),
+      CE('div',{className:'neon-bloc',style:secStyle},champsCommuns(form,set,errors,entries,[form.date])),
       // Thématique
-      CE('div',{style:secStyle},
+      CE('div',{className:'neon-bloc',style:secStyle},
         Lbl({t:'Thématique *',err:!!errors.thematique}),
         CE(ComboThematique,{value:form.thematique,onChange:v=>set('thematique',v),entries:entries,hasError:!!errors.thematique}),
         errors.thematique&&CE('span',{style:{color:'#e53e3e',fontSize:11,fontWeight:600}},errors.thematique)
       ),
       // Inscrits / Présents
-      CE('div',{style:secStyle},
+      CE('div',{className:'neon-bloc',style:secStyle},
         CE('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
           CE('div',null,
             Lbl({t:'Inscrits *',err:!!errors.inscrits}),
@@ -2585,9 +2636,9 @@ function VueSaisie({entries,onSaved,onNewEntry,lists,editingId,onClearEdit,prefi
         '🔄 ',lotRows.length,' atelier(s) à créer — tous "Planifié"'
       ),
       // Champs communs
-      CE('div',{style:secStyle},champsCommuns(lotForm,setLot,lotErrors,entries,lotRows.map(r=>r.date))),
+      CE('div',{className:'neon-bloc',style:secStyle},champsCommuns(lotForm,setLot,lotErrors,entries,lotRows.map(r=>r.date))),
       // Tableau des dates
-      CE('div',{style:secStyle},
+      CE('div',{className:'neon-bloc',style:secStyle},
         CE('div',{style:{fontSize:13,fontWeight:700,color:ac,marginBottom:12}},'📅 Dates du cycle'),
         CE(ImportOutlook,{key:'import-'+revisionSaisie,onPreparation:()=>setPreparatifsCycle(true),entries,ac,acLight,onImporter:importerOutlook,ouvertInit:importOuvert}),
         CE(PeriodiciteCycle,{key:'periodicite-'+revisionSaisie,onPreparation:()=>setPreparatifsCycle(true),entries,ac,acLight,onGenerer:genererLignes}),
@@ -4011,7 +4062,7 @@ function VueCalendrier({entries,onEdit,onDelete,onRefresh,onEntryUpdated,onDupli
     CE('div',{className:'card',style:{marginBottom:12,padding:0,overflow:'hidden'}},
       // Navigation mois + toggle filtres
       CE('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,padding:'10px 14px'}},
-        CE('div',{style:{display:'flex',alignItems:'center',gap:8}},
+        CE('div',{style:{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}},
           CE('button',{className:'btn btn-secondary btn-sm',onClick:prevMonth},'‹'),
           CE('div',{style:{fontSize:18,fontWeight:800,color:'var(--text)',minWidth:170,textAlign:'center'}},`${MOIS_LONG[mo]} ${yr}`),
           CE('button',{className:'btn btn-secondary btn-sm',onClick:nextMonth},'›'),
@@ -4467,7 +4518,7 @@ function KpiCard({val,lbl,sub,trend,color,icon,bgColor,delay=0}){
         CE('div',{className:'val',style:{color:color||'#1e3a8a',fontSize:26,lineHeight:1.1}},CE(NombreAnime,{valeur:val,retard:delay*1000+20})),
         sub&&CE('div',{style:{fontSize:11,color:'#475569',marginTop:3}},sub)
       ),
-      trend!==undefined&&CE('div',{style:{
+      trend!==undefined&&CE('div',{className:'kpi-trend',style:{
         fontSize:11,fontWeight:700,
         color:up?'#16a34a':down?'#dc2626':'#718096',
         background:up?'#f0fdf4':down?'#fef2f2':'#f8fafc',
@@ -5708,7 +5759,7 @@ function VueAgendaSemaine({entries,onEdit,onDelete,onDuplicate,canDelete,initCon
       ),
 
       // ── KPIs semaine ──────────────────────────────────────
-      CE('div',{key:firstDay,style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:14}},
+      CE('div',{key:firstDay,className:'tuiles-agenda',style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:14}},
         CE('div',{className:'kpi-mini',style:{flex:'1 1 70px',borderLeft:'3px solid #1e3a8a',background:'#f0f4ff',animationDelay:'.00s'}},CE('div',{className:'v',style:{color:'#1e3a8a',fontSize:20}},CE(NombreAnime,{retard:20,valeur:totalW})),CE('div',{className:'l'},'Ateliers')),
         CE('div',{className:'kpi-mini',style:{flex:'1 1 70px',borderLeft:'3px solid #16a34a',background:'#f0fdf4',animationDelay:'.07s'}},CE('div',{className:'v',style:{color:'#166534',fontSize:20}},CE(NombreAnime,{retard:90,valeur:realises})),CE('div',{className:'l'},'Réalisés')),
         CE('div',{className:'kpi-mini',style:{flex:'1 1 70px',borderLeft:'3px solid #2563eb',background:'#eff6ff',animationDelay:'.14s'}},CE('div',{className:'v',style:{color:'#2563eb',fontSize:20}},CE(NombreAnime,{retard:160,valeur:planifies})),CE('div',{className:'l'},'Planifiés')),
@@ -5727,13 +5778,13 @@ function VueAgendaSemaine({entries,onEdit,onDelete,onDuplicate,canDelete,initCon
                 const ferie=joursFeries(d.getFullYear())[dkey];
                 const count=(slots[dkey]?slots[dkey].AM.length+slots[dkey].PM.length:0);
                 const acc=isToday?accentColor:'#6b7280';
-                return CE('th',{key:dkey,style:{
+                return CE('th',{key:dkey,className:'ag-jour',style:{
                   padding:'10px 6px 8px',textAlign:'center',border:'none',
                   background:isToday?accentColor+'15':ferie?'#fef2f2':'#f8fafc',
                   borderRadius:'12px 12px 0 0',fontWeight:400
                 }},
                   CE('div',{style:{fontSize:10,fontWeight:800,textTransform:'uppercase',letterSpacing:'.08em',color:acc}},JOURS[d.getDay()]),
-                  CE('div',{style:{fontSize:26,fontWeight:800,lineHeight:1.1,color:isToday?accentColor:'#1a202c',margin:'2px 0'}},d.getDate()),
+                  CE('div',{className:'ag-num',style:{fontSize:26,fontWeight:800,lineHeight:1.1,color:isToday?accentColor:'#1a202c',margin:'2px 0'}},d.getDate()),
                   CE('div',{style:{fontSize:10,color:'#9ca3af',marginBottom:4}},MOIS[d.getMonth()]),
                   ferie&&CE('div',{style:{fontSize:10,fontWeight:700,color:'#b91c1c',marginBottom:4}},ferie),
                   count>0&&CE('span',{style:{
@@ -5757,7 +5808,7 @@ function VueAgendaSemaine({entries,onEdit,onDelete,onDuplicate,canDelete,initCon
                 const dkey=dk(d);const isToday=dkey===todayStr;
                 const items=slots[dkey]?slots[dkey][slot]:[];
                 const ferie=joursFeries(d.getFullYear())[dkey];
-                return CE('td',{key:dkey+slot,onClick:onNouveau?()=>onNouveau(dkey):undefined,title:onNouveau?'Cliquer pour saisir un atelier le '+fmtDate(dkey):undefined,style:{cursor:onNouveau?'pointer':undefined,
+                return CE('td',{key:dkey+slot,className:'ag-case'+(si===1?' ag-case-pm':''),onClick:onNouveau?()=>onNouveau(dkey):undefined,title:onNouveau?'Cliquer pour saisir un atelier le '+fmtDate(dkey):undefined,style:{cursor:onNouveau?'pointer':undefined,
                   verticalAlign:'top',padding:4,
                   background:isToday
                     ?(slot==='AM'?accentColor+'12':accentColor+'08')
@@ -6297,9 +6348,9 @@ function VueRoadmap({entries,annee,conseillers}){
       CE('div',{style:{
         display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',
         background:'#f8fafc',borderRadius:8,padding:'10px 14px',
-        border:'1px solid '+(dateError?'#fca5a5':'#e2e8f0'),
+        ...(dateError?{border:'1px solid #fca5a5'}:{}),
         marginBottom:14
-      }},
+      },className:'neon-bloc road-periode'},
         CE('span',{style:{fontSize:11,fontWeight:700,color:'#4a5568',whiteSpace:'nowrap'}},'📅 Période'),
         // Raccourcis
         CE('div',{style:{display:'flex',gap:4,flexWrap:'wrap'}},
@@ -6335,18 +6386,18 @@ function VueRoadmap({entries,annee,conseillers}){
       ),
 
       // KPIs
-      CE('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:10,marginBottom:14}},
+      CE('div',{style:{display:'grid',gap:10,marginBottom:14},className:'tuiles-4'},
         [
           {label:'Ateliers',value:kpis.total,color:'#1e3a8a'},
           {label:'Réalisés',value:kpis.realises,color:'#16a34a'},
           {label:'Participations',value:aDesParticipationsSaisies(filtered)?kpis.presents:'—',color:'#d97706'},
           {label:'Taux réalisation',value:kpis.taux+'%',color:kpis.taux>=75?'#16a34a':kpis.taux>=50?'#d97706':'#dc2626'},
-        ].map(k=>CE('div',{key:k.label,style:{
-          background:'#f8fafc',borderRadius:8,padding:'10px 14px',
+        ].map(k=>CE('div',{key:k.label,className:'neon-tuile',style:{
+          '--nc':k.color,background:'#f8fafc',borderRadius:8,padding:'10px 14px',
           borderLeft:'3px solid '+k.color
         }},
-          CE('div',{style:{fontSize:22,fontWeight:800,color:k.color}},k.value),
-          CE('div',{style:{fontSize:11,color:'#718096',marginTop:2}},k.label)
+          CE('div',{className:'v',style:{fontSize:28,fontWeight:800,color:k.color}},k.value),
+          CE('div',{className:'l',style:{fontSize:11,color:'#718096',marginTop:2}},k.label)
         ))
       ),
 
@@ -6371,21 +6422,21 @@ function VueRoadmap({entries,annee,conseillers}){
     ),
 
     // ── GANTT ────────────────────────────────────────────────
-    viewMode==='gantt'&&CE('div',{className:'card',style:{padding:0,overflow:'hidden'}},
+    viewMode==='gantt'&&CE('div',{className:'card road-frise',style:{padding:0,overflow:'hidden'}},
       // En-tête mois
-      CE('div',{style:{display:'flex',borderBottom:'1px solid #e2e8f0',background:'#f8fafc'}},
-        CE('div',{style:{width:170,minWidth:170,padding:'8px 16px',fontSize:10,fontWeight:700,color:'#9ca3af',textTransform:'uppercase',letterSpacing:'.08em',borderRight:'1px solid #e2e8f0'}},'Conseiller'),
+      CE('div',{style:{display:'flex',borderBottom:'1px solid var(--border)',background:'var(--surface-2)'}},
+        CE('div',{style:{width:170,minWidth:170,padding:'8px 16px',fontSize:10,fontWeight:700,color:'#9ca3af',textTransform:'uppercase',letterSpacing:'.08em',borderRight:'1px solid var(--border)'}},'Conseiller'),
         CE('div',{style:{flex:1,position:'relative',height:32}},
           monthMarkers.map((m,i)=>CE('div',{key:i,style:{
             position:'absolute',left:m.pos+'%',top:0,height:'100%',
-            borderLeft:'1px dashed #e2e8f0',display:'flex',alignItems:'center',paddingLeft:5
+            borderLeft:'1px dashed var(--border)',display:'flex',alignItems:'center',paddingLeft:5
           }},CE('span',{style:{fontSize:10,fontWeight:700,color:'#9ca3af',whiteSpace:'nowrap'}},m.label))),
           todayPos!==null&&CE('div',{style:{
             position:'absolute',left:todayPos+'%',top:0,height:'100%',
             borderLeft:'2px solid #dc2626',pointerEvents:'none'
           }},CE('span',{style:{
             position:'absolute',top:6,left:4,fontSize:9,color:'#dc2626',
-            fontWeight:700,whiteSpace:'nowrap',background:'#fff',padding:'0 2px',borderRadius:2
+            fontWeight:700,whiteSpace:'nowrap',background:'var(--surface)',padding:'0 2px',borderRadius:2
           }},'Auj.'))
         )
       ),
@@ -6394,17 +6445,17 @@ function VueRoadmap({entries,annee,conseillers}){
         const col=conseillerColor(conseiller)||'#1e3a8a';
         const items=filtered.filter(e=>e.conseiller===conseiller);
         return CE('div',{key:conseiller,style:{
-          display:'flex',background:ci%2===0?'#fff':'#fafbfc',
-          borderBottom:'1px solid #f0f4f8',minHeight:58
+          display:'flex',background:ci%2===0?'var(--surface)':'var(--surface-2)',
+          borderBottom:'1px solid var(--border)',minHeight:58
         }},
           CE('div',{style:{
             width:170,minWidth:170,padding:'10px 16px',
-            borderRight:'1px solid #e2e8f0',
+            borderRight:'1px solid var(--border)',
             display:'flex',alignItems:'center',gap:8
           }},
             CE('div',{style:{width:8,height:8,borderRadius:'50%',background:col,flexShrink:0,boxShadow:'0 0 4px '+col+'88'}}),
             CE('div',null,
-              CE('div',{style:{fontSize:12,fontWeight:700,color:'#1a202c',lineHeight:1.2}},conseiller.split(' ')[0]),
+              CE('div',{style:{fontSize:12,fontWeight:700,color:'var(--text)',lineHeight:1.2}},conseiller.split(' ')[0]),
               CE('div',{style:{fontSize:10,color:'#9ca3af'}},conseiller.split(' ').slice(1).join(' '))
             ),
             CE('span',{style:{
@@ -6416,7 +6467,7 @@ function VueRoadmap({entries,annee,conseillers}){
           CE('div',{style:{flex:1,position:'relative',minHeight:58}},
             monthMarkers.map((m,i)=>CE('div',{key:i,style:{
               position:'absolute',left:m.pos+'%',top:0,height:'100%',
-              borderLeft:'1px dashed #f0f4f8',pointerEvents:'none'
+              borderLeft:'1px dashed var(--border)',pointerEvents:'none'
             }})),
             todayPos!==null&&CE('div',{style:{
               position:'absolute',left:todayPos+'%',top:0,height:'100%',
@@ -6447,8 +6498,8 @@ function VueRoadmap({entries,annee,conseillers}){
         );
       }),
       // Légende
-      CE('div',{style:{display:'flex',gap:14,padding:'10px 16px',background:'#f8fafc',borderTop:'1px solid #e2e8f0',flexWrap:'wrap'}},
-        Object.entries(STATUT_STYLE).map(([s,st])=>CE('div',{key:s,style:{display:'flex',alignItems:'center',gap:5,fontSize:11,color:'#4a5568'}},
+      CE('div',{style:{display:'flex',gap:14,padding:'10px 16px',background:'var(--surface-2)',borderTop:'1px solid var(--border)',flexWrap:'wrap'}},
+        Object.entries(STATUT_STYLE).map(([s,st])=>CE('div',{key:s,style:{display:'flex',alignItems:'center',gap:5,fontSize:11,color:'var(--text-2)'}},
           CE('div',{style:{width:14,height:14,borderRadius:3,background:st.bg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:7,color:'#fff',fontWeight:700}},st.label),
           s
         )),
@@ -6485,9 +6536,9 @@ function VueRoadmap({entries,annee,conseillers}){
       });
       const globalMax=Math.max(...allCounts,1);
 
-      return CE('div',{className:'card'},
+      return CE('div',{className:'card road-frise'},
         CE('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16,flexWrap:'wrap',gap:8}},
-          CE('h3',{style:{margin:0,fontSize:14,color:'#1a202c'}},'Ateliers par mois & conseiller'),
+          CE('h3',{style:{margin:0,fontSize:14,color:'var(--text)'}},'Ateliers par mois & conseiller'),
           CE('div',{style:{display:'flex',gap:12,fontSize:11,color:'#9ca3af'}},
             CE('span',null,'▪ Clair = planifiés/autres'),
             CE('span',null,'▪ Plein = réalisés')
@@ -6498,8 +6549,8 @@ function VueRoadmap({entries,annee,conseillers}){
           :CE('div',{style:{overflowX:'auto'}},
             CE('table',{style:{width:'100%',borderCollapse:'collapse',minWidth:Math.max(400,visibleMonths.length*52+140)}},
               CE('thead',null,CE('tr',null,
-                CE('th',{style:{width:140,minWidth:140,textAlign:'left',padding:'6px 10px',fontSize:11,fontWeight:700,color:'#9ca3af',borderBottom:'2px solid #e2e8f0'}},'Conseiller'),
-                visibleMonths.map(({label},i)=>CE('th',{key:i,style:{textAlign:'center',padding:'6px 8px',fontSize:11,fontWeight:700,color:'#9ca3af',borderBottom:'2px solid #e2e8f0',whiteSpace:'nowrap'}},label))
+                CE('th',{style:{width:140,minWidth:140,textAlign:'left',padding:'6px 10px',fontSize:11,fontWeight:700,color:'#9ca3af',borderBottom:'2px solid var(--border)'}},'Conseiller'),
+                visibleMonths.map(({label},i)=>CE('th',{key:i,style:{textAlign:'center',padding:'6px 8px',fontSize:11,fontWeight:700,color:'#9ca3af',borderBottom:'2px solid var(--border)',whiteSpace:'nowrap'}},label))
               )),
               CE('tbody',null,
                 displayedConseillers.map(conseiller=>{
@@ -6513,17 +6564,17 @@ function VueRoadmap({entries,annee,conseillers}){
                     return{count:inMonth.length,realises:inMonth.filter(e=>e.statut==='Réalisé').length};
                   });
                   return CE('tr',{key:conseiller},
-                    CE('td',{style:{padding:'8px 10px',borderBottom:'1px solid #f0f4f8',whiteSpace:'nowrap'}},
+                    CE('td',{style:{padding:'8px 10px',borderBottom:'1px solid var(--border)',whiteSpace:'nowrap'}},
                       CE('div',{style:{display:'flex',alignItems:'center',gap:6}},
                         CE('div',{style:{width:8,height:8,borderRadius:'50%',background:col,flexShrink:0}}),
-                        CE('span',{style:{fontSize:12,fontWeight:700,color:'#1a202c'}},conseiller.split(' ')[0])
+                        CE('span',{style:{fontSize:12,fontWeight:700,color:'var(--text)'}},conseiller.split(' ')[0])
                       )
                     ),
                     byMonth.map((m,mi)=>{
                       const mLabel=visibleMonths[mi].label;
                       const planifies=m.count-m.realises;
                       return CE('td',{key:mi,style:{
-                        padding:'8px 4px',borderBottom:'1px solid #f0f4f8',
+                        padding:'8px 4px',borderBottom:'1px solid var(--border)',
                         verticalAlign:'bottom',textAlign:'center',position:'relative',cursor:m.count>0?'pointer':'default'
                       },
                       onMouseEnter:m.count>0?e=>{const r=e.currentTarget.getBoundingClientRect();setTooltip({conseiller,mois:mLabel,total:m.count,realises:m.realises,planifies,col,x:r.left+r.width/2,y:r.top});}:null,
@@ -7035,7 +7086,7 @@ function VueBilans({entries,moi,anneesChargees}){
   const isDark=document.documentElement.getAttribute('data-theme')==='dark';
   const BG=isDark?'#1a1d27':'#ffffff',BG2=isDark?'#252836':'#f3f4f6',BORD=isDark?'#2d3148':'#e5e7eb',TXT=isDark?'#e2e8f0':'#111827',TXT2=isDark?'#94a3b8':'#6b7280';
   // Fond pastel de la couleur de la tuile, comme dans l'Analyse et la Synthèse (28/10/2026).
-  const kpi=(label,value,sub,color,icon)=>CE('div',{key:label,style:{background:`linear-gradient(${color}${isDark?'24':'14'},${color}${isDark?'24':'14'}),${BG}`,borderRadius:6,padding:14,borderLeft:`4px solid ${color}`,boxShadow:'0 1px 6px rgba(0,0,0,.15)',minWidth:0}},
+  const kpi=(label,value,sub,color,icon)=>CE('div',{key:label,className:'neon-bloc',style:{'--nc':color,background:`linear-gradient(${color}${isDark?'24':'14'},${color}${isDark?'24':'14'}),${BG}`,borderRadius:6,padding:14,borderLeft:`4px solid ${color}`,boxShadow:'0 1px 6px rgba(0,0,0,.15)',minWidth:0}},
     CE('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:6}},
       CE('div',{style:{minWidth:0}},
         CE('div',{style:{fontSize:10,color:TXT2,fontWeight:700,textTransform:'uppercase',letterSpacing:'.06em',marginBottom:5}},label),
@@ -7047,7 +7098,7 @@ function VueBilans({entries,moi,anneesChargees}){
   const TEINTES=[['Programmation','#16a34a','📊'],['Ateliers par mois','#2563eb','📅'],['Thématiques','#7c3aed','🏷️'],['Par thématique','#7c3aed','🏷️'],
     ['Organismes','#f97316','🤝'],['Participations par commune','#db2777','📍'],['Par conseiller','#2563eb','👤'],['Fiches bilan','#65a30d','📝'],['Avis des stagiaires','#f97316','💬']];
   const carte=(titreC,...enfants)=>{const[,c,ico]=TEINTES.find(([d])=>titreC.startsWith(d))||['','#64748b','▪️'];
-    return CE('div',{key:titreC,style:{borderRadius:10,padding:14,minWidth:0,color:TXT,boxShadow:'0 1px 6px rgba(0,0,0,.1)',
+    return CE('div',{key:titreC,className:'neon-bloc',style:{'--nc':c,borderRadius:10,padding:14,minWidth:0,color:TXT,boxShadow:'0 1px 6px rgba(0,0,0,.1)',
       background:isDark?`linear-gradient(135deg,${c}29,${BG} 70%)`:`linear-gradient(135deg,${c}14,#ffffff 70%)`}},
       CE('div',{style:{display:'flex',alignItems:'center',gap:6,fontSize:11,fontWeight:800,color:isDark?'#e2e8f0':c,textTransform:'uppercase',letterSpacing:'.06em',marginBottom:12,paddingBottom:8,borderBottom:`1px solid ${c}33`}},
         CE('span',{style:{fontSize:15}},ico),titreC),...enfants);};
@@ -7077,10 +7128,10 @@ function VueBilans({entries,moi,anneesChargees}){
   // liseré, barres animées proportionnelles au plus grand nombre de chaque liste.
   const aVenirCarte=()=>{const va=b.aVenir;
     const autres=Object.keys(va.statuts).filter(k=>k!=='Planifié');
-    const liste=(titreL,ico,l,cle,couleur)=>l.length>0&&CE('div',{style:{minWidth:0,background:BG,borderRadius:8,padding:'10px 12px',boxShadow:'0 1px 4px rgba(0,0,0,.08)'}},
+    const liste=(titreL,ico,l,cle,couleur)=>l.length>0&&CE('div',{className:'neon-bloc',style:{'--nc':couleur,minWidth:0,background:BG,borderRadius:8,padding:'10px 12px',boxShadow:'0 1px 4px rgba(0,0,0,.08)'}},
       CE('div',{style:{fontSize:12,fontWeight:700,marginBottom:6,color:couleur}},ico+' '+titreL),
       CE(BarresAVenir,{lignes:l.slice(0,8).map(x=>({nom:x[cle],n:x.ateliers})),couleur}));
-    return CE('div',{style:{borderRadius:10,padding:14,color:TXT,boxShadow:'0 1px 6px rgba(0,0,0,.1)',
+    return CE('div',{className:'neon-bloc',style:{'--nc':'#6366f1',borderRadius:10,padding:14,color:TXT,boxShadow:'0 1px 6px rgba(0,0,0,.1)',
       background:isDark?'linear-gradient(135deg,rgba(59,130,246,.16),rgba(139,92,246,.16))':'linear-gradient(135deg,#eff6ff,#f5f3ff)'}},
       CE('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:12,flexWrap:'wrap'}},
         CE('span',{style:{fontSize:20}},'🔭'),
@@ -7104,7 +7155,7 @@ function VueBilans({entries,moi,anneesChargees}){
   return CE('div',{style:{fontFamily:"'Segoe UI',system-ui,sans-serif"}},
     // Bandeau et choix de la période
     // Bandeau clair (demande du 28/10/2026 : le noir ne plaisait pas).
-    CE('div',{style:{background:BG,borderTop:'3px solid var(--accent,#2563eb)',borderBottom:`1px solid ${BORD}`,borderRadius:'6px 6px 0 0',padding:'10px 14px',display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}},
+    CE('div',{className:'neon-bloc',style:{background:BG,borderTop:'3px solid var(--accent,#2563eb)',borderBottom:`1px solid ${BORD}`,borderRadius:'6px 6px 0 0',padding:'10px 14px',display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}},
       CE('div',{style:{flex:'1 1 180px',minWidth:0}},
         CE('span',{style:{fontSize:14,fontWeight:700,color:isDark?'#93c5fd':'#1e3a8a'}},libPeriode+(conum?' — '+conum:'')),
         CE('span',{style:{fontSize:11,color:TXT2}},' · Ateliers Inclusion Numérique')),

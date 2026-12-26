@@ -908,7 +908,7 @@ function App(){
         )
       ),
 
-      CE('div',{className:'app-main'},
+      CE('div',{className:'app-main neon-vue'},
         error&&CE('div',{className:'error-box'},CE('strong',null,'❌ Impossible de charger'),CE('span',null,error),CE('button',{className:'btn btn-primary',onClick:()=>loadData()},'🔄 Réessayer')),
         loading&&!error&&CE('div',null,
           CE(AttenteGAS,null),
