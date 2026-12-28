@@ -27,10 +27,10 @@ nav button.notif:hover{background:#b91c1c}
 /* Essai « glass + halo » (bac à sable) : tous les onglets, jamais à l'impression. */
 @media print{.pensee-jour{display:none!important}}
 .pensee-piste{flex:1;min-width:0;overflow:hidden}
-.pensee-texte{width:max-content;min-width:100%;white-space:nowrap;animation:pensee-defile 18s linear infinite}
+.pensee-texte{display:inline-block;padding-left:100%;white-space:nowrap;animation:pensee-defile 12s linear infinite}
 .pensee-jour:hover .pensee-texte,.pensee-jour:active .pensee-texte{animation-play-state:paused}
-@keyframes pensee-defile{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
-@media (prefers-reduced-motion:reduce){.pensee-texte{animation:none;width:auto;white-space:normal}}
+@keyframes pensee-defile{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.pensee-texte{animation:none;padding-left:0;white-space:normal}}
 @media screen{
 .neon-vue{--g-fond:linear-gradient(160deg,#e9effb,#f4f1fd 55%,#e8f7f8);--g-carte:rgba(255,255,255,.66);--g-bord:rgba(255,255,255,.9);--g-halo:rgba(59,130,246,.28);}
 html .app-main-v2.neon-vue,html .app-main.neon-vue{background:var(--g-fond)}
@@ -5603,10 +5603,13 @@ function PenseeDuJour(){
   const L=window.PENSEES;
   if(!L||!L.length) return null;
   const[a,m,j]=jourParis().split('-').map(Number);
+  const phrase=L[(Date.UTC(a,m-1,j)/864e5)%L.length];
+  // Vitesse constante (~90 px/s) : la durée suit la longueur de la phrase.
+  const duree=Math.round((phrase.length*10+300)/90)+'s';
   return React.createElement('div',{className:'pensee-jour',style:{display:'flex',gap:10,alignItems:'center',background:'var(--surface)',color:'var(--text)',border:'1px solid var(--border)',borderLeft:'4px solid #f59e0b',borderRadius:12,padding:'14px 16px',margin:'0 0 12px',fontSize:19,fontWeight:600,lineHeight:1.45,textAlign:'left'}},
     React.createElement('span',{style:{fontSize:28},'aria-hidden':true},'🥋'),
     React.createElement('div',{className:'pensee-piste'},
-      React.createElement('div',{className:'pensee-texte'},L[(Date.UTC(a,m-1,j)/864e5)%L.length])));
+      React.createElement('div',{className:'pensee-texte',style:{animationDuration:duree}},phrase)));
 }
 
 function VueAccueil({conseillers,onChoix,loading}){
