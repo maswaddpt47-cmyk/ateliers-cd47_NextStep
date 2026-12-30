@@ -1,5 +1,11 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
+## À vérifier en session de codage — couverture historique des bilans (30/12/2026)
+
+- Constat en production : `Admin → Dashboard → Bilans → Trimestre`, années 2025 et 2026 chargées, un filtre individuel appliqué. Les quatre trimestres 2025 affichent un résultat vide alors que 2026 contient de l’activité. Couverture réelle de 2025 inconnue ; aucun défaut de calcul établi. L'application a été créée en 2025 (déclaré par l'utilisateur) : 2024 hors périmètre, pas une anomalie.
+- Contrôle à faire : dater le début de la couverture, suivre `ChoixAnnees`, `VueBilans`, le filtre animateur/co-animateur et le chargement effectif des années (client `4db0a0c`, API commune NEWGEN). Distinguer année sans saisie, historique incomplet/non chargé et absence d'activité réelle ; vérifier sur jeux fictifs, et pour le réel uniquement par agrégats affichés (règles 33 et 59 MD-LIB).
+- Si un écart de chiffres est démontré, ouvrir l'AGORA de NEWGEN avant correction (critère 7). Aucun chiffre individuel, fichier RH ou export conservé ici. Ne pas modifier le code sur la seule base du constat.
+
 **État au 05/12/2026, 20:49 (Paris) — suivi des collègues, EN PRODUCTION.** Fiches partagées au serveur
 (tables `collegues`, `collegues_passages`, `collegues_corbeille`), conservées 12 mois, Corbeille 30 jours restaurable par tout
 conseiller (page « Collègues » et onglet 🗑️ Corbeille), année de naissance facultative, valeurs suggérées. Décisions de
