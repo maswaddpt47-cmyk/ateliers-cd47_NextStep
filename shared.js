@@ -1000,7 +1000,8 @@ function ChoixAnnees({value,onChange,className,title}){
   const btnRef=React.useRef(null),panRef=React.useRef(null),brouillonRef=React.useRef(brouillon);
   brouillonRef.current=brouillon;
   const c=new Date().getFullYear();
-  const choix=[...new Set([String(c-1),String(c),String(c+1),...anneesListe(value)])].sort();
+  // Archives reprises de l'ancien classeur (AG-080) : depuis 2022.
+  const choix=[...new Set([...Array.from({length:c+2-2022},(_,i)=>String(2022+i)),...anneesListe(value)])].sort();
   const appliquer=(l)=>{setOuvert(false);const v=l.join(',');if(v!==anneesListe(value).join(','))onChange(v);};
   const ouvrir=()=>{
     const r=btnRef.current.getBoundingClientRect(),h=choix.length*32+52;
@@ -1016,14 +1017,15 @@ function ChoixAnnees({value,onChange,className,title}){
     return()=>{document.removeEventListener('mousedown',clic);document.removeEventListener('keydown',touche);};
   },[ouvert,value]);
   // Au moins une année reste cochée.
-  const basculer=an=>setBrouillon(l=>{const n=l.indexOf(an)>=0?l.filter(x=>x!==an):[...l,an].sort();return n.length?n:l;});
+  const basculer=an=>setBrouillon(l=>{const n=l.indexOf(an)>=0?l.filter(x=>x!==an):[...l,an].sort();return n.length&&n.length<=ANNEES_MAX?n:l;});
   return CE(React.Fragment,null,
     CE('button',{type:'button',ref:btnRef,className,title,'aria-label':title,'aria-haspopup':'true','aria-expanded':ouvert,
       style:{cursor:'pointer',textAlign:'left',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'},
       onClick:()=>ouvert?appliquer(brouillon):ouvrir()},anneesListe(value).join(' + ')+' ▾'),
     ouvert&&pos&&CE('div',{ref:panRef,role:'group','aria-label':title,style:{position:'fixed',left:pos.left,top:pos.top,minWidth:pos.minWidth,zIndex:3000,background:'#fff',color:'#1a202c',border:'1px solid #e2e8f0',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',padding:8,fontSize:13}},
       choix.map(an=>CE('label',{key:an,style:{display:'flex',alignItems:'center',gap:8,padding:'6px 8px',borderRadius:6,cursor:'pointer',fontWeight:600}},
-        CE('input',{type:'checkbox',checked:brouillon.indexOf(an)>=0,onChange:()=>basculer(an)}),an)),
+        CE('input',{type:'checkbox',checked:brouillon.indexOf(an)>=0,disabled:brouillon.indexOf(an)<0&&brouillon.length>=ANNEES_MAX,onChange:()=>basculer(an)}),an)),
+      CE('div',{style:{fontSize:11,color:'#4a5568',padding:'2px 8px'}},ANNEES_MAX+' années au plus'),
       CE('button',{type:'button',onClick:()=>appliquer(brouillon),style:{marginTop:6,width:'100%',padding:'6px 0',border:'none',borderRadius:6,background:'#1e3a8a',color:'#fff',fontWeight:700,cursor:'pointer'}},'OK')
     )
   );
@@ -4889,11 +4891,11 @@ function VueCarte({entries,active}){
     markersRef.current=[];
     const byC={};
     entriesToUse.forEach(e=>{
-      if(!byC[e.commune])byC[e.commune]={total:0,realises:0,planifies:0,presents:0,conums:new Set()};
+      if(!byC[e.commune])byC[e.commune]={total:0,realises:0,planifies:0,presents:0,sansPresents:0,conums:new Set()};
       byC[e.commune].total++;
       if(e.conseiller)byC[e.commune].conums.add(e.conseiller);
       if(e.co_animateur)byC[e.commune].conums.add(e.co_animateur);
-      if(e.statut==='Réalisé'){byC[e.commune].realises++;byC[e.commune].presents+=(parseInt(e.presents)||0);}
+      if(e.statut==='Réalisé'){byC[e.commune].realises++;byC[e.commune].presents+=(parseInt(e.presents)||0);if(isNaN(parseInt(e.presents,10)))byC[e.commune].sansPresents++;}
       if(e.statut==='Planifié')byC[e.commune].planifies++;
     });
     function markerColor(pct){if(pct>=70)return{fill:'#22c55e',stroke:'#166534'};if(pct>=40)return{fill:'#f97316',stroke:'#9a3412'};return{fill:'#3b82f6',stroke:'#1d4ed8'};}
@@ -4916,7 +4918,7 @@ function VueCarte({entries,active}){
         const mc=markerColor(pct);fillColor=mc.fill;strokeColor=mc.stroke;
       }
       const conumsList=Array.from(s.conums).join(', ')||'—';
-      const popup=`<div style="min-width:175px;font-family:'Segoe UI',sans-serif;font-size:13px"><strong style="font-size:14px;color:#1e3a8a">${htmlEsc(commune)}</strong><div style="margin:6px 0 2px;color:#4a5568">Total : ${s.total}</div><div style="color:#276749;font-weight:600">Réalisés : ${s.realises}</div><div style="color:#2a69ac;font-weight:600">Planifiés : ${s.planifies}</div><div style="color:#4a5568">Présents : ${s.presents}</div><div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;color:#6b7280">Conseiller(s) :<br><strong style="color:#1e3a8a">${htmlEsc(conumsList)}</strong></div><div style="background:#e2e8f0;border-radius:4px;height:6px;margin-top:8px;overflow:hidden"><div style="background:#059669;width:${Math.max(2,pct)}%;height:100%;border-radius:4px"></div></div><div style="font-size:11px;color:#718096;margin-top:3px">${pct}% réalisé</div></div>`;
+      const popup=`<div style="min-width:175px;font-family:'Segoe UI',sans-serif;font-size:13px"><strong style="font-size:14px;color:#1e3a8a">${htmlEsc(commune)}</strong><div style="margin:6px 0 2px;color:#4a5568">Total : ${s.total}</div><div style="color:#276749;font-weight:600">Réalisés : ${s.realises}</div><div style="color:#2a69ac;font-weight:600">Planifiés : ${s.planifies}</div><div style="color:#4a5568">Présents : ${s.sansPresents&&s.sansPresents>=s.realises?"non saisis":s.presents+(s.sansPresents?" ("+s.sansPresents+" atelier(s) sans saisie)":"")}</div><div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;color:#6b7280">Conseiller(s) :<br><strong style="color:#1e3a8a">${htmlEsc(conumsList)}</strong></div><div style="background:#e2e8f0;border-radius:4px;height:6px;margin-top:8px;overflow:hidden"><div style="background:#059669;width:${Math.max(2,pct)}%;height:100%;border-radius:4px"></div></div><div style="font-size:11px;color:#718096;margin-top:3px">${pct}% réalisé</div></div>`;
       const m=L.circleMarker([g.lat,g.lng],{radius:Math.min(8+s.total*0.8,26),fillColor,color:strokeColor,weight:2,opacity:1,fillOpacity:.82}).addTo(mapRef.current).bindPopup(popup,{maxWidth:230});
       markersRef.current.push(m);
     }

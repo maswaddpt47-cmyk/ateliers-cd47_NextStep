@@ -321,10 +321,12 @@ function anneeIncluse(s, date) { return anneesListe(s).indexOf(String(date || ''
 // Sans N+1, Disponibilités affichait libres des jours de janvier déjà pris.
 function anneesParDefaut(c) { c = c || new Date().getFullYear(); return c + ',' + (c + 1); }
 // Ajoute une année à un choix enregistré (« 2026 » + 2027 → « 2026,2027 »).
-function ajouterAnnee(s, a) { return anneesListe(s + ',' + a).join(','); }
+// ANNEES_MAX : la limite de getAll (api_annees) ; au-delà, les plus récentes sont gardées.
+const ANNEES_MAX = 3;
+function ajouterAnnee(s, a) { return anneesListe(s + ',' + a).slice(-ANNEES_MAX).join(','); }
 if (typeof window !== 'undefined') {
   window.anneesListe = anneesListe; window.anneeReference = anneeReference;
-  window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee;
+  window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee; window.ANNEES_MAX = ANNEES_MAX;
 }
 
 // Une suppression dont la réponse s'est perdue a quand même été faite : son

@@ -891,6 +891,7 @@ describe('anneesParDefaut / ajouterAnnee', () => {
     assert.equal(anneesParDefaut(2026), '2026,2027');
     assert.equal(ajouterAnnee('2026', 2027), '2026,2027');
     assert.equal(ajouterAnnee('2025,2026', 2027), '2025,2026,2027');
+    assert.equal(ajouterAnnee('2022,2023,2026', 2027), '2023,2026,2027'); // getAll refuse plus de 3 années
     assert.equal(ajouterAnnee('2026,2027', 2027), '2026,2027');
   });
 });

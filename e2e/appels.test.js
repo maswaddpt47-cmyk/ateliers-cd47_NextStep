@@ -445,7 +445,7 @@ test('années — cocher une seconde année recharge en UN appel years=', async 
   const c = new Date().getFullYear();
   await page.locator('button.sidebar-year').click();
   // N et N+1 cochées par défaut depuis le 13/10/2026 : on ajoute N-1.
-  await page.getByRole('checkbox').nth(0).check();   // année précédente
+  await page.getByRole('checkbox', { name:String(c-1) }).check();   // année précédente (la liste commence à 2022)
   await page.getByRole('button', { name:'OK', exact:true }).click();
   await page.waitForTimeout(1000);
 
