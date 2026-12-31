@@ -606,11 +606,12 @@ const LOGS_KEY = lsKey('adm_logs');
     )
   );
 
+  const allerVue=v=>{setView(v);if(v==='saisie')controleSaisie.current?.proposerNouveau?.();};
   const sideBtn=(v,ico,lbl,extraClass)=>CE('button',{
     key:v,
     className:'sidebar-btn'+(view===v?' active':'')+(extraClass?' '+extraClass:''),
     title:lbl,
-    onClick:()=>setView(v)
+    onClick:()=>allerVue(v)
   },
     CE('span',{className:'sidebar-btn-ico'},ico),
     CE('span',{className:'sidebar-btn-lbl'},lbl)

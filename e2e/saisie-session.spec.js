@@ -174,6 +174,18 @@ for(const fichier of ['index.html','admin.html']){
     await ouvrirEdition(page);
     await expect(lieu(page)).toHaveValue(TEMOIN.lieu);
     expect(etat.dialogues).toHaveLength(apresRefus+1);
+    // « Nouveau » pendant une modification : question, puis Continuer ou Abandonner.
+    const question=page.getByRole('dialog',{name:/Fiche en cours de modification/});
+    await nav(page,'Nouveau');
+    await question.getByRole('button',{name:'Continuer',exact:true}).click();
+    await expect(question).toHaveCount(0);
+    await expect(lieu(page)).toHaveValue(TEMOIN.lieu);
+    await nav(page,'Nouveau');
+    await question.getByRole('button',{name:'Abandonner',exact:true}).click();
+    await expect(lieu(page)).toHaveValue('');
+    await expect(formulaire(page).locator('input[type="date"]').first()).toHaveValue('');
+    await ouvrirEdition(page);
+    await expect(lieu(page)).toHaveValue(TEMOIN.lieu);
     await lieu(page).fill('Salle corrigée');
     await formulaire(page).getByRole('button',{name:/Modifier l.atelier/}).click();
     await expect.poll(()=>etat.ecritures.filter(e=>e.action==='saveEntry').length).toBe(1);

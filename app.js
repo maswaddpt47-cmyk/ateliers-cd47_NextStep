@@ -764,13 +764,14 @@ function App(){
   const dateLabel = new Date().toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'long'});
 
   // Keyboard nav helper
+  const allerVue=v=>{setView(v);if(v==='saisie')controleSaisie.current?.proposerNouveau?.();};
   const sideBtn=(v,ico,lbl,visible=true)=>visible&&CE('button',{
     key:v,
     className:'sidebar-btn'+(view===v?' active':''),
     title:lbl,
-    onClick:()=>setView(v),
+    onClick:()=>allerVue(v),
     tabIndex:0,
-    onKeyDown:e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); setView(v); } },
+    onKeyDown:e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); allerVue(v); } },
     'aria-label':lbl,
     'aria-current':view===v?'page':undefined
   }, CE('span',{className:'sidebar-btn-ico','aria-hidden':'true'},ico), CE('span',{className:'sidebar-btn-lbl'},lbl));

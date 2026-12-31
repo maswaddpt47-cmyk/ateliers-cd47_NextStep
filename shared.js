@@ -2189,7 +2189,11 @@ function VueSaisie({entries,onSaved,onNewEntry,lists,editingId,onClearEdit,prefi
     if(!confirmerSortie('Remplacer la saisie en cours ? Les informations non enregistrées seront effacées.'))return false;
     nettoyerSaisie();return true;
   }
-  if(controleSaisie)controleSaisie.current={modifiee,demanderRemplacement,confirmerSortie};
+  // « Nouveau » alors qu'une fiche est en modification (31/12/2026) : sans
+  // question, on croyait saisir un nouvel atelier et on écrasait la fiche.
+  const[demandeNouveau,setDemandeNouveau]=React.useState(false);
+  function proposerNouveau(){ if(editId&&!saving) setDemandeNouveau(true); }
+  if(controleSaisie)controleSaisie.current={modifiee,demanderRemplacement,confirmerSortie,proposerNouveau};
   React.useEffect(()=>()=>{if(controleSaisie)controleSaisie.current=null;},[controleSaisie]);
   // Sortir vers un autre onglet de l'application conserve le composant ; fermer
   // ou recharger la page détruit cette mémoire, d'où la confirmation du navigateur.
@@ -2566,6 +2570,16 @@ function VueSaisie({entries,onSaved,onNewEntry,lists,editingId,onClearEdit,prefi
     // bascule juste dessous dit déjà le mode (lot 1 UX, 01/10/2026).
     accentColor&&(editId||isDup)&&CE('div',{style:{display:'inline-flex',alignItems:'center',gap:8,padding:'6px 14px',borderRadius:20,fontSize:12,fontWeight:700,color:'#fff',background:ac,marginBottom:14}},
       editId?'✏️ Modifier':'📋 Duplication'
+    ),
+    demandeNouveau&&editId&&CE('div',{className:'confirm-overlay',onClick:()=>setDemandeNouveau(false)},
+      CE('div',{className:'confirm-card',role:'dialog','aria-modal':'true','aria-labelledby':'titre-fiche-en-cours',onClick:e=>e.stopPropagation()},
+        CE('h3',{id:'titre-fiche-en-cours'},'✏️ Fiche en cours de modification'),
+        CE('p',null,modifiee?'Continuer, ou abandonner ? Les changements non enregistrés seront perdus.':'Continuer, ou abandonner pour saisir un nouvel atelier ?'),
+        CE('div',{className:'confirm-actions'},
+          CE('button',{type:'button',className:'btn btn-secondary',onClick:()=>{setDemandeNouveau(false);nettoyerSaisie();}},'Abandonner'),
+          CE('button',{type:'button',className:'btn btn-primary',autoFocus:true,onClick:()=>setDemandeNouveau(false)},'Continuer')
+        )
+      )
     ),
 
     // Toggle One Shot / Cycle
