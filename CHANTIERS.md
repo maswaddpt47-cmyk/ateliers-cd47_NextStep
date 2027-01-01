@@ -1,5 +1,7 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
+**Années chargées selon le mois (01/01/2027)** : janvier à septembre N-1 et N, octobre à décembre N et N+1 ; détail et bloc AG-081 dans NEWGEN. À confirmer à l'écran. **À réconcilier avec `sandbox` (AG-080)** avant merge.
+
 ## À vérifier en session de codage — couverture historique des bilans (30/12/2026)
 
 - Constat en production : `Admin → Dashboard → Bilans → Trimestre`, années 2025 et 2026 chargées, un filtre individuel appliqué. Les quatre trimestres 2025 affichent un résultat vide alors que 2026 contient de l’activité. Couverture réelle de 2025 inconnue ; aucun défaut de calcul établi. L'application a été créée en 2025 (déclaré par l'utilisateur) : 2024 hors périmètre, pas une anomalie.

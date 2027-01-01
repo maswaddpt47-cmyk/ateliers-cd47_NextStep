@@ -65,7 +65,7 @@ test.beforeEach(async ({ page }) => {
     for (const app of ['newgen', 'nextstep']) {
       const cle = `${app}:f_annee`;
       if (localStorage.getItem(cle) === null) localStorage.setItem(cle, '2026');
-      localStorage.setItem(`${app}:f_annee_plus_2027`, '1');
+      localStorage.setItem(`${app}:f_annee_regle_2026b`, '1');   // choix déjà ajusté pour la période
     }
   });
 });

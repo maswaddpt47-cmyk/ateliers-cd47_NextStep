@@ -1,0 +1,41 @@
+// Années chargées selon le mois (01/01/2027) : Index et Admin aux trois dates, API fictive.
+const {test,expect}=require('@playwright/test');
+const NOM='DU TEST Alice';
+const CAS=[['2027-01-01','2026 + 2027'],['2027-09-30','2026 + 2027'],['2027-10-01','2027 + 2028']];
+
+for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CAS){
+  test(fichier+' au '+jour+' : charge et affiche '+attendu,async({page})=>{
+    const demandes=[];
+    await page.clock.setFixedTime(new Date(jour+'T10:00:00Z'));
+    // Choix mémorisé par l'ancienne règle (N+1 ajoutée d'office).
+    await page.addInitScript(()=>{for(const a of ['newgen','nextstep'])
+      if(!localStorage.getItem(a+':f_annee'))localStorage.setItem(a+':f_annee','2026,2027,2028');});
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.hostname==='127.0.0.1'||url.hostname==='localhost')return route.continue();
+      if(url.hostname!=='ateliers-numeriques.alwaysdata.net')return route.abort();
+      const action=url.searchParams.get('action');
+      let rep={ok:true};
+      if(action==='getComptes')rep={ok:true,comptes:[{conseiller:NOM,role:'admin',actif:'OUI'}]};
+      else if(action==='checkPassword')rep={ok:true,role:'admin',conseiller:NOM,token:'a'.repeat(64)};
+      else if(action==='getAll'){
+        const years=(url.searchParams.get('years')||new URLSearchParams(route.request().postData()||'').get('years')||'').split(',');
+        demandes.push(years.join(','));
+        rep={ok:true,years,entries:[],lists:{statuts:['Planifié'],conseillers:[NOM],publics:['Adultes'],materiels:['Ordinateur']},
+          visibility:{saisie:true,historique:true},config:{},conseillers_inactifs:[],conseiller_colors:{},colors:{},emails:{},materiels_masques:[],stockOrdinateurs:10};
+      }else if(action==='getConfig')rep={ok:true,config:{},maintenance:false};
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rep)});
+    });
+    await page.goto('/'+fichier);
+    await page.locator('select').first().selectOption(NOM);
+    await page.locator('input[type="password"]').first().fill('mot-de-passe-fictif');
+    await page.getByRole('button',{name:/Connexion/}).click();
+    const bouton=page.getByRole('button',{name:'Années chargées'}).filter({visible:true}).first();
+    // Admin ne mémorise rien : défaut. Index : choix mémorisé ajusté (N-1 d'alors conservée avant octobre).
+    await expect(bouton).toHaveText(attendu+' ▾');
+    expect(demandes.length).toBeGreaterThan(0);
+    await bouton.click();
+    const choix=page.getByRole('group',{name:'Années chargées'});
+    await expect(choix.getByRole('checkbox',{name:'2028'})).toHaveCount(jour>='2027-10-01'?1:0);
+  });
+}

@@ -999,8 +999,9 @@ function ChoixAnnees({value,onChange,className,title}){
   const[pos,setPos]=React.useState(null);
   const btnRef=React.useRef(null),panRef=React.useRef(null),brouillonRef=React.useRef(brouillon);
   brouillonRef.current=brouillon;
-  const c=new Date().getFullYear();
-  const choix=[...new Set([String(c-1),String(c),String(c+1),...anneesListe(value)])].sort();
+  // N+1 n'est proposée qu'à partir d'octobre (01/01/2027, anneesParDefaut).
+  const jour=jourParis(),c=+jour.slice(0,4),suivante=+jour.slice(5,7)>=10?[String(c+1)]:[];
+  const choix=[...new Set([String(c-1),String(c),...suivante,...anneesListe(value)])].sort();
   const appliquer=(l)=>{setOuvert(false);const v=l.join(',');if(v!==anneesListe(value).join(','))onChange(v);};
   const ouvrir=()=>{
     const r=btnRef.current.getBoundingClientRect(),h=choix.length*32+52;
@@ -6022,8 +6023,10 @@ function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onC
     // absents d'`entries`, ces jours paraîtraient libres à tort.
     (()=>{if(!annees||!du||!au)return null;const ch=anneesListe(annees),manque=[];
       for(let y=+du.slice(0,4);y<=+au.slice(0,4);y++)if(!ch.includes(String(y)))manque.push(y);
+      // Avant octobre, N+1 n'est pas au choix : ne pas demander de la cocher.
+      const j=jourParis(),cochables=manque.filter(y=>y<=+j.slice(0,4)+(+j.slice(5,7)>=10?1:0));
       return manque.length?CE('div',{style:{fontSize:13,fontWeight:600,color:'#b45309',background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',marginBottom:10}},
-        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours peuvent être déjà pris. Cochez '+manque.join(' et ')+' dans le choix des années, en haut.'):null;})(),
+        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours peuvent être déjà pris.'+(cochables.length?' Cochez '+cochables.join(' et ')+' dans le choix des années, en haut.':' Cette année sera proposée à partir d’octobre.')):null;})(),
     !cons?CE('p',{style:{fontSize:13}},'Choisissez un conseiller.')
     :!parDate.length?CE('p',{style:{fontSize:13,color:'var(--text-3,#64748b)'}},'Aucun créneau libre sur cette période.')
     :CE(React.Fragment,null,

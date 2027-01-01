@@ -97,7 +97,9 @@ test('Visibilité — « Collègues » s\'affiche par défaut sur Index et dispa
 
 // Retest Codex du 09/12/2026 (décision AG-079 du 08/12) : les ateliers d'un superviseur sont écartés de TOUTES les vues d'activité
 // (Roadmap, Planning, Dashboard), pas seulement de la liste des conseillers. Jeu fictif : 2 participations (Alice), 7 (le superviseur).
-const jour = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+// Date figée (règle 64) : jour(-3) changeait d'année début janvier et Roadmap ouvre l'année en cours.
+const MAINTENANT = new Date('2026-12-09T10:00:00Z');
+const jour = d => new Date(MAINTENANT.getTime() + d * 864e5).toISOString().slice(0, 10);
 const ateliersFictifs = () => [
   { _id: 'a1', date: jour(-3), horaire: '09:00', statut: 'Réalisé', thematique: 'THEME-ALICE', commune: 'AGEN', conseiller: 'Alice Martin', inscrits: 2, presents: 2 },
   { _id: 'b1', date: jour(-3), horaire: '14:00', statut: 'Réalisé', thematique: 'THEME-SUPERVISEUR', commune: 'NERAC', conseiller: 'Bruno Durand', inscrits: 7, presents: 7 },
@@ -116,6 +118,7 @@ for (const [vue, bouton] of [['Roadmap', /Roadmap/], ['Planning', /Planning/], [
   });
 }
 test('Roadmap — participations : 2 (Alice), pas 9 (avec le superviseur)', async ({ page, baseURL }) => {
+  await page.clock.setFixedTime(MAINTENANT);
   await serveur(page, { destination: 'admin', role: 'admin', superviseurs: ['Bruno Durand'], entries: ateliersFictifs() });
   await seConnecter(page, baseURL);
   await page.waitForURL(/admin\.html/, { timeout: 15000 });

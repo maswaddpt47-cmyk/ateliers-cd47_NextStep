@@ -885,13 +885,31 @@ describe('buildICS — matériel', () => {
 });
 
 // ── Années chargées par défaut (13/10/2026) ──────────────────────────────────
-describe('anneesParDefaut / ajouterAnnee', () => {
-  const {anneesParDefaut, ajouterAnnee} = require('./utils.js');
-  it('N et N+1 par défaut ; N+1 ajoutée à un choix enregistré, sans doublon', () => {
-    assert.equal(anneesParDefaut(2026), '2026,2027');
+describe('anneesParDefaut / ajouterAnnee / anneesAjustees', () => {
+  const {anneesParDefaut, ajouterAnnee, anneesAjustees, periodeAnnees} = require('./utils.js');
+  it('défaut à date figée : N-1 et N jusqu’en septembre, N et N+1 dès octobre', () => {
+    assert.equal(anneesParDefaut('2027-01-01'), '2026,2027');
+    assert.equal(anneesParDefaut('2027-09-30'), '2026,2027');
+    assert.equal(anneesParDefaut('2027-10-01'), '2027,2028');
+  });
+  it('ajout sans doublon, 3 années au plus', () => {
     assert.equal(ajouterAnnee('2026', 2027), '2026,2027');
-    assert.equal(ajouterAnnee('2025,2026', 2027), '2025,2026,2027');
     assert.equal(ajouterAnnee('2026,2027', 2027), '2026,2027');
+    assert.equal(ajouterAnnee('2022,2023,2026', 2027), '2023,2026,2027');
+  });
+  it('choix mémorisé au 01/01 et au 30/09 : N+1 retirée, N-1 gardée', () => {
+    for (const jour of ['2027-01-01', '2027-09-30']) {
+      assert.equal(anneesAjustees('2026,2027,2028', jour), '2026,2027');
+      assert.equal(anneesAjustees('2027,2028', jour), '2026,2027');
+      assert.equal(anneesAjustees('2028', jour), '2026,2027');
+      assert.equal(anneesAjustees('2027', jour), '2027');
+    }
+  });
+  it('choix mémorisé au 01/10 : N+1 ajoutée, N-1 retirée', () => {
+    assert.equal(anneesAjustees('2026,2027', '2027-10-01'), '2027,2028');
+    assert.equal(anneesAjustees('2026', '2027-10-01'), '2027,2028');
+    assert.equal(periodeAnnees('2027-09-30'), '2027a');
+    assert.equal(periodeAnnees('2027-10-01'), '2027b');
   });
 });
 
