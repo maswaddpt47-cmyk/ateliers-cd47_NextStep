@@ -79,6 +79,8 @@ test('admin.html — Planning 2029, '+cas,async({page})=>{
   const bandeau=page.getByText(/Ateliers de 2029 non chargés : les cases vides/);
   await expect(page.getByRole('button',{name:/Suiv/}).filter({visible:true}).first()).toBeVisible();
   await expect(bandeau).toHaveCount(0);
+  // La liste des mois couvre l'année précédente.
+  await expect(page.getByLabel('Mois affiché').locator('option',{hasText:'janvier 2026'})).toHaveCount(1);
   // Décembre 2027 + 13 mois : janvier 2029.
   for(let i=0;i<13;i++)await page.getByRole('button',{name:/Suiv/}).filter({visible:true}).first().click();
   await expect(page.getByText('janvier 2029').or(page.locator('select option:checked',{hasText:'janvier 2029'})).first()).toBeAttached();
