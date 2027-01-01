@@ -423,6 +423,7 @@ test('cycle — réponse perdue mais ateliers dans la feuille : succès affiché
 // AG-007 : un appel par année cochée doublerait l'exposition aux pertes de
 // livraison à l'ouverture. Le serveur fusionne, le client n'émet qu'un appel.
 test('années — cocher une seconde année recharge en UN appel years=', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-25T10:00:00Z'));   // N et N+1 par défaut
   await instrumenter(page);
   const getAlls = [];
   await page.route('**/ateliers-numeriques.alwaysdata.net/**', async route => {
@@ -442,7 +443,7 @@ test('années — cocher une seconde année recharge en UN appel years=', async 
   await page.waitForTimeout(500);
   getAlls.length = 0;
 
-  const c = new Date().getFullYear();
+  const c = 2026;
   await page.locator('button.sidebar-year').click();
   // N et N+1 cochées par défaut depuis le 13/10/2026 : on ajoute N-1.
   await page.getByRole('checkbox', { name:String(c-1) }).check();   // année précédente (la liste commence à 2022)

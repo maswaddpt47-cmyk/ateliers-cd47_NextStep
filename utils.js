@@ -317,16 +317,46 @@ function anneeReference(s) {
   return l.indexOf(c) >= 0 ? c : l[l.length - 1];
 }
 function anneeIncluse(s, date) { return anneesListe(s).indexOf(String(date || '').slice(0, 4)) >= 0; }
-// Années chargées par défaut (13/10/2026) : l'année en cours et la suivante.
-// Sans N+1, Disponibilités affichait libres des jours de janvier déjà pris.
-function anneesParDefaut(c) { c = c || new Date().getFullYear(); return c + ',' + (c + 1); }
-// Ajoute une année à un choix enregistré (« 2026 » + 2027 → « 2026,2027 »).
+// Années chargées par défaut (01/01/2027) : de janvier à septembre N-1 et N ;
+// d'octobre à décembre N et N+1 (sans N+1, Disponibilités affichait libres des
+// jours de janvier déjà pris, 13/10/2026). jour = 'AAAA-MM-JJ', heure de Paris.
+function anneesParDefaut(jour) {
+  jour = jour || jourParis();
+  var c = +jour.slice(0, 4);
+  return +jour.slice(5, 7) >= 10 ? c + ',' + (c + 1) : (c - 1) + ',' + c;
+}
 // ANNEES_MAX : la limite de getAll (api_annees) ; au-delà, les plus récentes sont gardées.
 const ANNEES_MAX = 3;
 function ajouterAnnee(s, a) { return anneesListe(s + ',' + a).slice(-ANNEES_MAX).join(','); }
+// Choix mémorisé (Index) : ajusté UNE fois par période (periodeAnnees), ensuite
+// le choix du conum est respecté. Janv.-sept. : N+1 (ajoutée d'office par
+// l'ancienne règle) est retirée et N-1 reprise ; oct.-déc. : N+1 ajoutée, N-1 retirée.
+function periodeAnnees(jour) { return jour.slice(0, 4) + (+jour.slice(5, 7) >= 10 ? 'b' : 'a'); }
+function anneesAjustees(v, jour) {
+  var c = +jour.slice(0, 4), l = anneesListe(v);
+  if (+jour.slice(5, 7) >= 10) {
+    var sans = l.filter(function (a) { return a !== String(c - 1); });
+    return ajouterAnnee(sans.join(',') || String(c), c + 1);
+  }
+  if (l.indexOf(String(c + 1)) < 0) return l.join(',');
+  return ajouterAnnee(l.filter(function (a) { return a !== String(c + 1); }).join(',') || String(c), c - 1);
+}
+// Années proposées au sélecteur : celles où la base contient des ateliers
+// (getAll.annees_base), l'année en cours, N+1 dès octobre et les années déjà
+// cochées ; jamais d'année future avant octobre. Liste inconnue (pas encore
+// reçue) : N-1 et N.
+function anneesProposees(base, value, jour) {
+  jour = jour || jourParis();
+  var c = +jour.slice(0, 4), max = +jour.slice(5, 7) >= 10 ? c + 1 : c;
+  var l = (base && base.length ? base.map(String) : [String(c - 1)])
+    .filter(function (a) { return /^20\d\d$/.test(a) && +a <= max; });
+  return anneesListe(l.concat(String(c), max > c ? String(max) : [], anneesListe(value)).join(','));
+}
 if (typeof window !== 'undefined') {
   window.anneesListe = anneesListe; window.anneeReference = anneeReference;
   window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee; window.ANNEES_MAX = ANNEES_MAX;
+  window.anneesProposees = anneesProposees;
+  window.periodeAnnees = periodeAnnees; window.anneesAjustees = anneesAjustees;
 }
 
 // Une suppression dont la réponse s'est perdue a quand même été faite : son
@@ -1565,7 +1595,7 @@ if (typeof module !== 'undefined') {
     suppressionAboutie,
     anneesListe,
     anneeReference,
-    anneeIncluse, anneesParDefaut, ajouterAnnee,
+    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees, anneesProposees,
   lsKey, migrerLocalStorage, LS_A_MIGRER, purgerCacheAteliers,
   comparerHistorique,
   comparerSaisie,

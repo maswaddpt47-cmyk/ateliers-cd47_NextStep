@@ -276,17 +276,16 @@ function App(){
   const[ouvertureRappel,setOuvertureRappel]=React.useState(null);
   const[editingId,setEditingId]    = React.useState(null);
   const[prefillData,setPrefillData] = React.useState(null);
-  // Années chargées (13/10/2026) : par défaut l'année en cours et la suivante ;
-  // un choix déjà enregistré reçoit l'année suivante une seule fois (drapeau
-  // par année), le conum peut ensuite la décocher.
+  // Années chargées (règle du 01/01/2027, utils.js) : le choix mémorisé est
+  // ajusté une fois par période, le conum peut ensuite le changer.
   const[annee,setAnneeState]       = React.useState(()=>{
-    const c=new Date().getFullYear(),drapeau=lsKey('f_annee_plus_'+(c+1));
+    const jour=jourParis(),drapeau=lsKey('f_annee_regle_'+periodeAnnees(jour));
     let v=null;try{v=localStorage.getItem(lsKey('f_annee'));}catch(_){}
     try{
-      if(!v)v=anneesParDefaut(c);
-      else if(!localStorage.getItem(drapeau)){v=ajouterAnnee(v,c+1);localStorage.setItem(lsKey('f_annee'),v);}
+      if(!v)v=anneesParDefaut(jour);
+      else if(!localStorage.getItem(drapeau)){v=anneesAjustees(v,jour);localStorage.setItem(lsKey('f_annee'),v);}
       localStorage.setItem(drapeau,'1');
-    }catch(_){v=v||anneesParDefaut(c);}
+    }catch(_){v=v||anneesParDefaut(jour);}
     const anneeRappel=lienRappel.current?.annee;
     // Charger l'année du lien avec getAll, sans changer le choix mémorisé.
     return anneeRappel&&!anneeIncluse(v,anneeRappel)?anneeRappel:v;});

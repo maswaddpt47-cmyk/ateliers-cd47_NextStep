@@ -999,9 +999,8 @@ function ChoixAnnees({value,onChange,className,title}){
   const[pos,setPos]=React.useState(null);
   const btnRef=React.useRef(null),panRef=React.useRef(null),brouillonRef=React.useRef(brouillon);
   brouillonRef.current=brouillon;
-  const c=new Date().getFullYear();
-  // Archives reprises de l'ancien classeur (AG-080) : depuis 2022.
-  const choix=[...new Set([...Array.from({length:c+2-2022},(_,i)=>String(2022+i)),...anneesListe(value)])].sort();
+  // Alimenté par les données : années présentes en base (getAll.annees_base).
+  const choix=anneesProposees(window.ANNEES_BASE,value);
   const appliquer=(l)=>{setOuvert(false);const v=l.join(',');if(v!==anneesListe(value).join(','))onChange(v);};
   const ouvrir=()=>{
     const r=btnRef.current.getBoundingClientRect(),h=choix.length*32+52;
@@ -1461,6 +1460,7 @@ window.authToken = {
     // maintenance sans un getConfig dédié.
     if(data && data.maintenance) return data;
     if(!data || !data.ok) throw new Error((data && data.error) || 'Erreur serveur');
+    if(Array.isArray(data.annees_base)) window.ANNEES_BASE = data.annees_base;   // sélecteur d'années
     // Plusieurs années demandées, mais le GAS en ligne ne connaît pas encore
     // years= : il ne renvoie que l'année en cours, sans le dire. On le dit à
     // sa place (AG-007, amendement de la session B, point 1).
@@ -6024,8 +6024,10 @@ function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onC
     // absents d'`entries`, ces jours paraîtraient libres à tort.
     (()=>{if(!annees||!du||!au)return null;const ch=anneesListe(annees),manque=[];
       for(let y=+du.slice(0,4);y<=+au.slice(0,4);y++)if(!ch.includes(String(y)))manque.push(y);
+      // Avant octobre, N+1 n'est pas au choix : ne pas demander de la cocher.
+      const j=jourParis(),cochables=manque.filter(y=>y<=+j.slice(0,4)+(+j.slice(5,7)>=10?1:0));
       return manque.length?CE('div',{style:{fontSize:13,fontWeight:600,color:'#b45309',background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',marginBottom:10}},
-        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours peuvent être déjà pris. Cochez '+manque.join(' et ')+' dans le choix des années, en haut.'):null;})(),
+        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours peuvent être déjà pris.'+(cochables.length?' Cochez '+cochables.join(' et ')+' dans le choix des années, en haut.':' Cette année sera proposée à partir d’octobre.')):null;})(),
     !cons?CE('p',{style:{fontSize:13}},'Choisissez un conseiller.')
     :!parDate.length?CE('p',{style:{fontSize:13,color:'var(--text-3,#64748b)'}},'Aucun créneau libre sur cette période.')
     :CE(React.Fragment,null,
