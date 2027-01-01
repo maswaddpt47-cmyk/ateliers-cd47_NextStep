@@ -341,9 +341,21 @@ function anneesAjustees(v, jour) {
   if (l.indexOf(String(c + 1)) < 0) return l.join(',');
   return ajouterAnnee(l.filter(function (a) { return a !== String(c + 1); }).join(',') || String(c), c - 1);
 }
+// Années proposées au sélecteur : celles où la base contient des ateliers
+// (getAll.annees_base), l'année en cours, N+1 dès octobre et les années déjà
+// cochées ; jamais d'année future avant octobre. Liste inconnue (pas encore
+// reçue) : N-1 et N.
+function anneesProposees(base, value, jour) {
+  jour = jour || jourParis();
+  var c = +jour.slice(0, 4), max = +jour.slice(5, 7) >= 10 ? c + 1 : c;
+  var l = (base && base.length ? base.map(String) : [String(c - 1)])
+    .filter(function (a) { return /^20\d\d$/.test(a) && +a <= max; });
+  return anneesListe(l.concat(String(c), max > c ? String(max) : [], anneesListe(value)).join(','));
+}
 if (typeof window !== 'undefined') {
   window.anneesListe = anneesListe; window.anneeReference = anneeReference;
-  window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee;
+  window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee; window.ANNEES_MAX = ANNEES_MAX;
+  window.anneesProposees = anneesProposees;
   window.periodeAnnees = periodeAnnees; window.anneesAjustees = anneesAjustees;
 }
 
@@ -1583,7 +1595,7 @@ if (typeof module !== 'undefined') {
     suppressionAboutie,
     anneesListe,
     anneeReference,
-    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees,
+    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees, anneesProposees,
   lsKey, migrerLocalStorage, LS_A_MIGRER, purgerCacheAteliers,
   comparerHistorique,
   comparerSaisie,

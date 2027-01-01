@@ -1,6 +1,6 @@
 # Chantiers en cours — Ateliers CD47 NextStep
 
-**Années chargées selon le mois (01/01/2027)** : janvier à septembre N-1 et N, octobre à décembre N et N+1 ; détail et bloc AG-081 dans NEWGEN. À confirmer à l'écran. **À réconcilier avec `sandbox` (AG-080)** avant merge.
+**Années chargées selon le mois (01/01/2027)** : janvier à septembre N-1 et N, octobre à décembre N et N+1 ; détail et bloc AG-081 dans NEWGEN. À confirmer à l'écran. Archives 2022-2025 (AG-080) en production le 01/01/2027 : sélecteur alimenté par les données ; import depuis l'Admin NEWGEN.
 
 ## À vérifier en session de codage — couverture historique des bilans (30/12/2026)
 

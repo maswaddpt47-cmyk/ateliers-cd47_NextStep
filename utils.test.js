@@ -1638,3 +1638,18 @@ describe('naissance et identité (AG-077)', () => {
     assert.equal(cleCollegue({ nom: 'DU TEST', prenom: 'Cœur' }), cleCollegue({ nom: 'du test', prenom: 'COEUR' }));
   });
 });
+
+describe('anneesProposees', () => {
+  const {anneesProposees} = require('./utils.js');
+  it('années de la base, année en cours et cochées', () => {
+    assert.deepEqual(anneesProposees(['2022','2023','2026'], '2026,2027', '2027-01-01'), ['2022','2023','2026','2027']);
+    assert.deepEqual(anneesProposees(['2026'], '2026', '2027-09-30'), ['2026','2027']);
+  });
+  it('année future : proposée à partir d’octobre seulement', () => {
+    assert.deepEqual(anneesProposees(['2027','2028','2030'], '2027', '2027-09-30'), ['2027']);
+    assert.deepEqual(anneesProposees(['2027'], '2027', '2027-10-01'), ['2027','2028']);
+  });
+  it('base inconnue : N-1 et N', () => {
+    assert.deepEqual(anneesProposees(undefined, '2027', '2027-01-01'), ['2026','2027']);
+  });
+});

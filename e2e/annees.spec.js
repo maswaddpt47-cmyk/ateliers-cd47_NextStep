@@ -21,7 +21,7 @@ for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CA
       else if(action==='getAll'){
         const years=(url.searchParams.get('years')||new URLSearchParams(route.request().postData()||'').get('years')||'').split(',');
         demandes.push(years.join(','));
-        rep={ok:true,years,entries:[],lists:{statuts:['Planifié'],conseillers:[NOM],publics:['Adultes'],materiels:['Ordinateur']},
+        rep={ok:true,years,annees_base:['2023','2026','2028'],entries:[],lists:{statuts:['Planifié'],conseillers:[NOM],publics:['Adultes'],materiels:['Ordinateur']},
           visibility:{saisie:true,historique:true},config:{},conseillers_inactifs:[],conseiller_colors:{},colors:{},emails:{},materiels_masques:[],stockOrdinateurs:10};
       }else if(action==='getConfig')rep={ok:true,config:{},maintenance:false};
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rep)});
@@ -37,5 +37,19 @@ for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CA
     await bouton.click();
     const choix=page.getByRole('group',{name:'Années chargées'});
     await expect(choix.getByRole('checkbox',{name:'2028'})).toHaveCount(jour>='2027-10-01'?1:0);
+    // Alimenté par la base : 2023 y est, 2022 et 2024 non.
+    await expect(choix.getByRole('checkbox',{name:'2023'})).toHaveCount(1);
+    await expect(choix.getByRole('checkbox',{name:'2022'})).toHaveCount(0);
+    await expect(choix.getByRole('checkbox',{name:'2024'})).toHaveCount(0);
+    // Écran bas (téléphone) : la liste tient dans l'écran, OK reste atteignable.
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:390,height:480});
+    const b2=page.getByRole('button',{name:'Années chargées'}).filter({visible:true}).first();
+    if(await b2.count()){
+      await b2.click();
+      const ok=page.getByRole('group',{name:'Années chargées'}).getByRole('button',{name:'OK'});
+      await ok.scrollIntoViewIfNeeded();
+      await expect(ok).toBeInViewport({ratio:1});
+    }
   });
 }
