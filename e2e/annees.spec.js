@@ -41,5 +41,15 @@ for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CA
     await expect(choix.getByRole('checkbox',{name:'2023'})).toHaveCount(1);
     await expect(choix.getByRole('checkbox',{name:'2022'})).toHaveCount(0);
     await expect(choix.getByRole('checkbox',{name:'2024'})).toHaveCount(0);
+    // Écran bas (téléphone) : la liste tient dans l'écran, OK reste atteignable.
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:390,height:480});
+    const b2=page.getByRole('button',{name:'Années chargées'}).filter({visible:true}).first();
+    if(await b2.count()){
+      await b2.click();
+      const ok=page.getByRole('group',{name:'Années chargées'}).getByRole('button',{name:'OK'});
+      await ok.scrollIntoViewIfNeeded();
+      await expect(ok).toBeInViewport({ratio:1});
+    }
   });
 }

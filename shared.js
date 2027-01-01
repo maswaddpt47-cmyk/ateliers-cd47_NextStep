@@ -1003,9 +1003,10 @@ function ChoixAnnees({value,onChange,className,title}){
   const choix=anneesProposees(window.ANNEES_BASE,value);
   const appliquer=(l)=>{setOuvert(false);const v=l.join(',');if(v!==anneesListe(value).join(','))onChange(v);};
   const ouvrir=()=>{
-    const r=btnRef.current.getBoundingClientRect(),h=choix.length*32+52;
-    const enHaut=r.bottom+h>window.innerHeight;
-    setPos({left:Math.max(8,r.left),top:enHaut?Math.max(8,r.top-h-4):r.bottom+4,minWidth:Math.max(r.width,130)});
+    // Ancrée au bouton (haut ou bas selon la place) et défilable : une hauteur
+    // estimée coupait le bouton OK sur téléphone (01/01/2027).
+    const r=btnRef.current.getBoundingClientRect(),H=window.innerHeight,enHaut=r.top>H-r.bottom;
+    setPos({left:Math.max(8,r.left),minWidth:Math.max(r.width,130),maxHeight:(enHaut?r.top:H-r.bottom)-12,...(enHaut?{bottom:H-r.top+4}:{top:r.bottom+4})});
     setBrouillon(anneesListe(value));setOuvert(true);
   };
   React.useEffect(()=>{
@@ -1021,7 +1022,7 @@ function ChoixAnnees({value,onChange,className,title}){
     CE('button',{type:'button',ref:btnRef,className,title,'aria-label':title,'aria-haspopup':'true','aria-expanded':ouvert,
       style:{cursor:'pointer',textAlign:'left',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'},
       onClick:()=>ouvert?appliquer(brouillon):ouvrir()},anneesListe(value).join(' + ')+' ▾'),
-    ouvert&&pos&&CE('div',{ref:panRef,role:'group','aria-label':title,style:{position:'fixed',left:pos.left,top:pos.top,minWidth:pos.minWidth,zIndex:3000,background:'#fff',color:'#1a202c',border:'1px solid #e2e8f0',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',padding:8,fontSize:13}},
+    ouvert&&pos&&CE('div',{ref:panRef,role:'group','aria-label':title,style:{position:'fixed',left:pos.left,top:pos.top,bottom:pos.bottom,maxHeight:pos.maxHeight,overflowY:'auto',minWidth:pos.minWidth,zIndex:3000,background:'#fff',color:'#1a202c',border:'1px solid #e2e8f0',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',padding:8,fontSize:13}},
       choix.map(an=>CE('label',{key:an,style:{display:'flex',alignItems:'center',gap:8,padding:'6px 8px',borderRadius:6,cursor:'pointer',fontWeight:600}},
         CE('input',{type:'checkbox',checked:brouillon.indexOf(an)>=0,disabled:brouillon.indexOf(an)<0&&brouillon.length>=ANNEES_MAX,onChange:()=>basculer(an)}),an)),
       CE('div',{style:{fontSize:11,color:'#4a5568',padding:'2px 8px'}},ANNEES_MAX+' années au plus'),
