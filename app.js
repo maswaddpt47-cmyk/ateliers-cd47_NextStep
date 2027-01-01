@@ -544,6 +544,7 @@ function App(){
 
   function appliquerEntreeLocale(entry){
     if(!entry||!entry._id) return;
+    noterAnneeBase(entry.date);
     setEntries(prev=>{
       const i=prev.findIndex(e=>e._id===entry._id);
       // Mise à jour partielle (liens, AG-065) d'un atelier absent : ne crée jamais d'entrée sans date.

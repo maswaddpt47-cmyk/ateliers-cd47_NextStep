@@ -5910,7 +5910,7 @@ window.OLK_RECU=(function(){try{
 // d'`entries`, les jours paraîtraient libres à tort. Disponibilités et Planning.
 function BandeauAnneesNonChargees({annees,du,au,effet}){
   if(!annees||!du||!au)return null;
-  const ch=anneesListe(annees),manque=[];
+  const ch=anneesConnues(annees,window.ANNEES_BASE,du,au),manque=[];
   for(let y=+du.slice(0,4);y<=+au.slice(0,4);y++)if(!ch.includes(String(y)))manque.push(y);
   if(!manque.length)return null;
   // Ne demander de cocher que ce que le sélecteur propose.
@@ -5975,7 +5975,7 @@ function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onC
   const cocher=k=>setSel(l=>l.includes(k)?l.filter(x=>x!==k):[...l,k]);
   const bascule=(liste,set,v)=>set(liste.includes(v)?liste.filter(x=>x!==v):[...liste,v].sort());
   const libres=React.useMemo(()=>creneauxLibres(entries,{conseiller:cons,du,au,jours,moments,bloques:olkActif?olkActif.occupees:[],
-    annees:annees?anneesListe(annees):null,
+    annees:annees&&du&&au?anneesConnues(annees,window.ANNEES_BASE,du,au):null,
     estFerie:d=>joursFeries(+d.slice(0,4))[d]||''}),[entries,annees,cons,du,au,jours,moments,olkActif]);
   // Demi-journées prises (20/10/2026) : le partenaire affiché à côté du créneau libre.
   const pris=React.useMemo(()=>creneauxPris(entries,{conseiller:cons,du,au,bloques:olkActif?olkActif.occupees:[]}),[entries,cons,du,au,olkActif]);

@@ -1664,3 +1664,12 @@ describe('anneesPeriode', () => {
     assert.deepEqual(anneesPeriode('', '', 2027), [2027]);
   });
 });
+
+describe('anneesConnues', () => {
+  const {anneesConnues} = require('./utils.js');
+  it('année sans atelier en base : connue ; avec ateliers non chargés : non', () => {
+    assert.deepEqual(anneesConnues('2026,2027', ['2026', '2027'], '2027-12-27', '2028-01-07'), ['2026', '2027', '2028']);
+    assert.deepEqual(anneesConnues('2026,2027', ['2027', '2028'], '2027-12-27', '2028-01-07'), ['2026', '2027']);
+    assert.deepEqual(anneesConnues('2026,2027', undefined, '2027-12-27', '2028-01-07'), ['2026', '2027']);
+  });
+});

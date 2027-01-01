@@ -54,8 +54,9 @@ for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CA
   });
 }
 
-// Planning sur une année non chargée : un bandeau le dit (01/01/2027).
-test('admin.html — Planning : année non chargée signalée',async({page})=>{
+// Planning sur une année non chargée : un bandeau le dit, sauf si la base n'y a aucun atelier.
+for(const [cas,base,attendu] of [['ateliers en base',['2027','2029'],true],['aucun atelier en base',['2027'],false]])
+test('admin.html — Planning 2029, '+cas,async({page})=>{
   await page.clock.setFixedTime(new Date('2027-12-15T10:00:00Z'));
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
@@ -65,7 +66,7 @@ test('admin.html — Planning : année non chargée signalée',async({page})=>{
     let rep={ok:true};
     if(action==='getComptes')rep={ok:true,comptes:[{conseiller:NOM,role:'admin',actif:'OUI'}]};
     else if(action==='checkPassword')rep={ok:true,role:'admin',conseiller:NOM,token:'a'.repeat(64)};
-    else if(action==='getAll')rep={ok:true,years:['2027','2028'],entries:[],lists:{statuts:['Planifié'],conseillers:[NOM],publics:[],materiels:[]},
+    else if(action==='getAll')rep={ok:true,years:['2027','2028'],annees_base:base,entries:[],lists:{statuts:['Planifié'],conseillers:[NOM],publics:[],materiels:[]},
       visibility:{},config:{},conseillers_inactifs:[],conseiller_colors:{},colors:{},emails:{},materiels_masques:[],stockOrdinateurs:10};
     else if(action==='getConfig')rep={ok:true,config:{},maintenance:false};
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rep)});
@@ -80,5 +81,6 @@ test('admin.html — Planning : année non chargée signalée',async({page})=>{
   await expect(bandeau).toHaveCount(0);
   // Décembre 2027 + 13 mois : janvier 2029.
   for(let i=0;i<13;i++)await page.getByRole('button',{name:/Suiv/}).filter({visible:true}).first().click();
-  await expect(bandeau).toBeVisible();
+  await expect(page.getByText('janvier 2029').or(page.locator('select option:checked',{hasText:'janvier 2029'})).first()).toBeAttached();
+  await expect(bandeau).toHaveCount(attendu?1:0);
 });

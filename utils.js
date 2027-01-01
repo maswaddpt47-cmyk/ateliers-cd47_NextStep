@@ -362,10 +362,27 @@ function anneesProposees(base, value, jour) {
     .filter(function (a) { return /^20\d\d$/.test(a) && +a <= max; });
   return anneesListe(l.concat(String(c), max > c ? String(max) : [], anneesListe(value)).join(','));
 }
+// Années dont on connaît tous les ateliers, sur la période du … au … : les
+// années chargées, plus celles sans aucun atelier en base (base =
+// getAll.annees_base). Base inconnue : les seules années chargées.
+function anneesConnues(charge, base, du, au) {
+  var l = anneesListe(charge);
+  if (base) for (var y = +String(du).slice(0, 4); y <= +String(au).slice(0, 4); y++)
+    if (base.map(String).indexOf(String(y)) < 0 && l.indexOf(String(y)) < 0) l.push(String(y));
+  return l.sort();
+}
+// Un atelier enregistré ajoute son année à la liste de la base, sans attendre
+// la prochaine lecture.
+function noterAnneeBase(date) {
+  var a = String(date || '').slice(0, 4);
+  if (typeof window !== 'undefined' && window.ANNEES_BASE && /^20\d\d$/.test(a) && window.ANNEES_BASE.indexOf(a) < 0)
+    window.ANNEES_BASE = window.ANNEES_BASE.concat(a).sort();
+}
 if (typeof window !== 'undefined') {
   window.anneesListe = anneesListe; window.anneeReference = anneeReference;
   window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee; window.ANNEES_MAX = ANNEES_MAX;
   window.anneesProposees = anneesProposees; window.anneesPeriode = anneesPeriode;
+  window.anneesConnues = anneesConnues; window.noterAnneeBase = noterAnneeBase;
   window.periodeAnnees = periodeAnnees; window.anneesAjustees = anneesAjustees;
 }
 
@@ -1605,7 +1622,7 @@ if (typeof module !== 'undefined') {
     suppressionAboutie,
     anneesListe,
     anneeReference,
-    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees, anneesProposees, anneesPeriode,
+    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees, anneesProposees, anneesPeriode, anneesConnues, noterAnneeBase,
   lsKey, migrerLocalStorage, LS_A_MIGRER, purgerCacheAteliers,
   comparerHistorique,
   comparerSaisie,
