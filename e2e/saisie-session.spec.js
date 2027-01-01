@@ -282,8 +282,9 @@ test('historique — tuile Total : 2 ateliers, filtre Oui → 1',async({page})=>
   await page.getByText('Filtres',{exact:true}).filter({visible:true}).first().click();
   // NEWGEN range le filtre dans la section « Public & commune » ; NextStep l'affiche directement.
   const section=page.getByText('Public & commune').filter({visible:true});
-  if(await section.count())await section.first().click();
   const groupe=page.locator('div[aria-label="Ouvert à tous"]:not([role="radiogroup"])').filter({visible:true});
+  await expect(section.or(groupe).first()).toBeVisible();   // attendre le panneau (règle 55)
+  if(await section.count())await section.first().click();
   await groupe.getByText('Oui',{exact:true}).click();
   await expect(total).toHaveText('1');
   await expect(page.getByText('Atelier ouvert',{exact:true}).filter({visible:true})).toHaveCount(1);

@@ -903,11 +903,13 @@ describe('anneesParDefaut / ajouterAnnee / anneesAjustees', () => {
       assert.equal(anneesAjustees('2027,2028', jour), '2026,2027');
       assert.equal(anneesAjustees('2028', jour), '2026,2027');
       assert.equal(anneesAjustees('2027', jour), '2027');
+      assert.equal(anneesAjustees('2026', jour), '2026,2027');   // année courante ajoutée
     }
   });
   it('choix mémorisé au 01/10 : N+1 ajoutée, N-1 retirée', () => {
     assert.equal(anneesAjustees('2026,2027', '2027-10-01'), '2027,2028');
     assert.equal(anneesAjustees('2026', '2027-10-01'), '2027,2028');
+    assert.equal(anneesAjustees('2027', '2028-01-01'), '2027,2028');
     assert.equal(periodeAnnees('2027-09-30'), '2027a');
     assert.equal(periodeAnnees('2027-10-01'), '2027b');
   });
@@ -1651,5 +1653,14 @@ describe('anneesProposees', () => {
   });
   it('base inconnue : N-1 et N', () => {
     assert.deepEqual(anneesProposees(undefined, '2027', '2027-01-01'), ['2026','2027']);
+  });
+});
+
+describe('anneesPeriode', () => {
+  const {anneesPeriode} = require('./utils.js');
+  it('toutes les années de la période, refus au-delà de 6', () => {
+    assert.deepEqual(anneesPeriode('2022-01-01', '2027-12-31', 2027), [2022, 2023, 2024, 2025, 2026, 2027]);
+    assert.equal(anneesPeriode('2021-01-01', '2027-12-31', 2027), null);
+    assert.deepEqual(anneesPeriode('', '', 2027), [2027]);
   });
 });

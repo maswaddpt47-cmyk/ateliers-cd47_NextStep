@@ -538,6 +538,8 @@ function creneauxLibres(entries, o) {
     const [y, m, j] = d.split('-').map(Number);
     if (!(o.jours || []).includes(new Date(y, m - 1, j).getDay())) continue;
     if (o.estFerie && o.estFerie(d)) continue;
+    // Année non chargée : ses ateliers sont inconnus, rien n'y est « libre ».
+    if (o.annees && o.annees.indexOf(String(y)) < 0) continue;
     (o.moments || ['AM', 'PM']).forEach(demi => { if (!occ.has(d + '|' + demi)) res.push({ date: d, demi }); });
   }
   return res;

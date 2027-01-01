@@ -975,3 +975,13 @@ describe('Sauvegardes : âge lu en heure de Paris (AG-052, amendement)', () => {
     assert.equal(ageHeuresParis('n/a', 0), Infinity);
   });
 });
+
+describe('creneauxLibres — années non chargées', () => {
+  const {creneauxLibres} = require('./logic.js');
+  it('aucun créneau libre dans une année absente', () => {
+    const o = {conseiller: 'DU TEST Alice', du: '2027-12-31', au: '2028-01-04', jours: [1, 2, 3, 4, 5]};
+    assert.equal(creneauxLibres([], {...o, annees: ['2027']}).every(c => c.date < '2028'), true);
+    assert.equal(creneauxLibres([], {...o, annees: ['2027']}).length, 2);
+    assert.equal(creneauxLibres([], {...o, annees: ['2027', '2028']}).length, 6);
+  });
+});

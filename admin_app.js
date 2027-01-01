@@ -1426,9 +1426,9 @@ function VueAdminV10({entries,onRefresh,addLog,conseillersList,onSaveColors,anne
   // l'Admin ne garde que l'année affichée, les autres sont chargées au clic.
   async function ateliersDesAnnees(du,au){
     const a0=parseInt(annee)||new Date().getFullYear();
-    const de=du?parseInt(du.slice(0,4)):a0, a=au?parseInt(au.slice(0,4)):a0;
-    if(!(de<=a)||(de===a0&&a===a0))return entries;
-    const annees=[];for(let y=de;y<=Math.min(a,de+4);y++)annees.push(y);
+    const annees=anneesPeriode(du,au,a0);
+    if(!annees)throw new Error('Période trop longue : '+ANNEES_MAX+' années au plus');
+    if(annees.length===1&&annees[0]===a0)return entries;
     const data=await fetchAll(annees.join(','),{source:'admin'});
     return (data&&data.entries)||[];
   }

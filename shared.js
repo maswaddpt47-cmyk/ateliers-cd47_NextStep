@@ -5962,7 +5962,8 @@ function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onC
   const cocher=k=>setSel(l=>l.includes(k)?l.filter(x=>x!==k):[...l,k]);
   const bascule=(liste,set,v)=>set(liste.includes(v)?liste.filter(x=>x!==v):[...liste,v].sort());
   const libres=React.useMemo(()=>creneauxLibres(entries,{conseiller:cons,du,au,jours,moments,bloques:olkActif?olkActif.occupees:[],
-    estFerie:d=>joursFeries(+d.slice(0,4))[d]||''}),[entries,cons,du,au,jours,moments,olkActif]);
+    annees:annees?anneesListe(annees):null,
+    estFerie:d=>joursFeries(+d.slice(0,4))[d]||''}),[entries,annees,cons,du,au,jours,moments,olkActif]);
   // Demi-journées prises (20/10/2026) : le partenaire affiché à côté du créneau libre.
   const pris=React.useMemo(()=>creneauxPris(entries,{conseiller:cons,du,au,bloques:olkActif?olkActif.occupees:[]}),[entries,cons,du,au,olkActif]);
   // Sélection active (13/10/2026) : « Copier » ne prend que les cases cochées.
@@ -6025,10 +6026,10 @@ function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onC
     // absents d'`entries`, ces jours paraîtraient libres à tort.
     (()=>{if(!annees||!du||!au)return null;const ch=anneesListe(annees),manque=[];
       for(let y=+du.slice(0,4);y<=+au.slice(0,4);y++)if(!ch.includes(String(y)))manque.push(y);
-      // Avant octobre, N+1 n'est pas au choix : ne pas demander de la cocher.
-      const j=jourParis(),cochables=manque.filter(y=>y<=+j.slice(0,4)+(+j.slice(5,7)>=10?1:0));
+      // Ne demander de cocher que ce que le sélecteur propose.
+      const proposees=anneesProposees(window.ANNEES_BASE,annees),cochables=manque.filter(y=>proposees.includes(String(y)));
       return manque.length?CE('div',{style:{fontSize:13,fontWeight:600,color:'#b45309',background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',marginBottom:10}},
-        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours peuvent être déjà pris.'+(cochables.length?' Cochez '+cochables.join(' et ')+' dans le choix des années, en haut.':' Cette année sera proposée à partir d’octobre.')):null;})(),
+        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours ne sont pas proposés.'+(cochables.length?' Cochez '+cochables.join(' et ')+' dans le choix des années, en haut.':manque.some(y=>y>+jourParis().slice(0,4))?' Cette année sera proposée à partir d’octobre.':'')):null;})(),
     !cons?CE('p',{style:{fontSize:13}},'Choisissez un conseiller.')
     :!parDate.length?CE('p',{style:{fontSize:13,color:'var(--text-3,#64748b)'}},'Aucun créneau libre sur cette période.')
     :CE(React.Fragment,null,

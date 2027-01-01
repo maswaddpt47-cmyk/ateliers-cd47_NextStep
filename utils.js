@@ -313,7 +313,7 @@ function anneesListe(s) {
 // récente » seule ouvrait Roadmap sur 2027 en septembre 2026, activité réelle
 // hors plage (AG-007, amendement de la session B, point 3).
 function anneeReference(s) {
-  var l = anneesListe(s), c = String(new Date().getFullYear());
+  var l = anneesListe(s), c = jourParis().slice(0, 4);   // heure de Paris (AG-081)
   return l.indexOf(c) >= 0 ? c : l[l.length - 1];
 }
 function anneeIncluse(s, date) { return anneesListe(s).indexOf(String(date || '').slice(0, 4)) >= 0; }
@@ -328,6 +328,15 @@ function anneesParDefaut(jour) {
 // ANNEES_MAX : la limite de getAll (api_annees) ; au-delà, les plus récentes sont gardées.
 const ANNEES_MAX = 6;
 function ajouterAnnee(s, a) { return anneesListe(s + ',' + a).slice(-ANNEES_MAX).join(','); }
+// Années à charger pour un export du … au … (bornes vides : année a0). null si
+// la période dépasse ANNEES_MAX : on refuse, jamais de coupe silencieuse.
+function anneesPeriode(du, au, a0) {
+  var de = du ? +du.slice(0, 4) : a0, a = au ? +au.slice(0, 4) : a0, l = [];
+  if (!(de <= a)) return [a0];
+  if (a - de + 1 > ANNEES_MAX) return null;
+  for (var y = de; y <= a; y++) l.push(y);
+  return l;
+}
 // Choix mémorisé (Index) : ajusté UNE fois par période (periodeAnnees), ensuite
 // le choix du conum est respecté. Janv.-sept. : N+1 (ajoutée d'office par
 // l'ancienne règle) est retirée et N-1 reprise ; oct.-déc. : N+1 ajoutée, N-1 retirée.
@@ -336,10 +345,11 @@ function anneesAjustees(v, jour) {
   var c = +jour.slice(0, 4), l = anneesListe(v);
   if (+jour.slice(5, 7) >= 10) {
     var sans = l.filter(function (a) { return a !== String(c - 1); });
-    return ajouterAnnee(sans.join(',') || String(c), c + 1);
+    return ajouterAnnee(sans.concat(String(c)).join(','), c + 1);
   }
-  if (l.indexOf(String(c + 1)) < 0) return l.join(',');
-  return ajouterAnnee(l.filter(function (a) { return a !== String(c + 1); }).join(',') || String(c), c - 1);
+  // L'année devenue courante est toujours ajoutée (décision du 01/01/2027, AG-081).
+  if (l.indexOf(String(c + 1)) < 0) return ajouterAnnee(l.join(','), c);
+  return ajouterAnnee(l.filter(function (a) { return a !== String(c + 1); }).concat(String(c)).join(','), c - 1);
 }
 // Années proposées au sélecteur : celles où la base contient des ateliers
 // (getAll.annees_base), l'année en cours, N+1 dès octobre et les années déjà
@@ -355,7 +365,7 @@ function anneesProposees(base, value, jour) {
 if (typeof window !== 'undefined') {
   window.anneesListe = anneesListe; window.anneeReference = anneeReference;
   window.anneeIncluse = anneeIncluse; window.anneesParDefaut = anneesParDefaut; window.ajouterAnnee = ajouterAnnee; window.ANNEES_MAX = ANNEES_MAX;
-  window.anneesProposees = anneesProposees;
+  window.anneesProposees = anneesProposees; window.anneesPeriode = anneesPeriode;
   window.periodeAnnees = periodeAnnees; window.anneesAjustees = anneesAjustees;
 }
 
@@ -1595,7 +1605,7 @@ if (typeof module !== 'undefined') {
     suppressionAboutie,
     anneesListe,
     anneeReference,
-    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees, anneesProposees,
+    anneeIncluse, anneesParDefaut, ajouterAnnee, periodeAnnees, anneesAjustees, anneesProposees, anneesPeriode,
   lsKey, migrerLocalStorage, LS_A_MIGRER, purgerCacheAteliers,
   comparerHistorique,
   comparerSaisie,
