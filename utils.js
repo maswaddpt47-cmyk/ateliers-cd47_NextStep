@@ -326,7 +326,7 @@ function anneesParDefaut(jour) {
   return +jour.slice(5, 7) >= 10 ? c + ',' + (c + 1) : (c - 1) + ',' + c;
 }
 // ANNEES_MAX : la limite de getAll (api_annees) ; au-delà, les plus récentes sont gardées.
-const ANNEES_MAX = 3;
+const ANNEES_MAX = 6;
 function ajouterAnnee(s, a) { return anneesListe(s + ',' + a).slice(-ANNEES_MAX).join(','); }
 // Choix mémorisé (Index) : ajusté UNE fois par période (periodeAnnees), ensuite
 // le choix du conum est respecté. Janv.-sept. : N+1 (ajoutée d'office par

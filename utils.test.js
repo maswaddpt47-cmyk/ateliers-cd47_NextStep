@@ -892,10 +892,10 @@ describe('anneesParDefaut / ajouterAnnee / anneesAjustees', () => {
     assert.equal(anneesParDefaut('2027-09-30'), '2026,2027');
     assert.equal(anneesParDefaut('2027-10-01'), '2027,2028');
   });
-  it('ajout sans doublon, 3 années au plus', () => {
+  it('ajout sans doublon, 6 années au plus', () => {
     assert.equal(ajouterAnnee('2026', 2027), '2026,2027');
     assert.equal(ajouterAnnee('2026,2027', 2027), '2026,2027');
-    assert.equal(ajouterAnnee('2022,2023,2026', 2027), '2023,2026,2027');
+    assert.equal(ajouterAnnee('2020,2021,2022,2023,2025,2026', 2027), '2021,2022,2023,2025,2026,2027');
   });
   it('choix mémorisé au 01/01 et au 30/09 : N+1 retirée, N-1 gardée', () => {
     for (const jour of ['2027-01-01', '2027-09-30']) {
