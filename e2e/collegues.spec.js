@@ -291,7 +291,8 @@ test('Serveur — panne : l\'écriture reste en file, la copie locale est à jou
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByRole('button', { name: /Collègues/ }).first().click();
   await expect.poll(() => etat.srv.fiches.find(f => f.id === 'sf_bob').site).toBe('Villeneuve');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1:alice martin')))).toEqual([]);
+  // La file se vide après la réponse du serveur : attendre (règle 55).
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('suivi_collegues_file_v1:alice martin')))).toEqual([]);
   expect(errs).toEqual([]);
 });
 
