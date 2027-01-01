@@ -5906,6 +5906,19 @@ window.OLK_RECU=(function(){try{
   history.replaceState(null,'',location.pathname+location.search);
   return decoderOlk(decodeURIComponent(h.slice(5)))||{erreur:true};
 }catch(_){return {erreur:true};}})();
+// Années de la période non chargées (13/10/2026) : leurs ateliers sont absents
+// d'`entries`, les jours paraîtraient libres à tort. Disponibilités et Planning.
+function BandeauAnneesNonChargees({annees,du,au,effet}){
+  if(!annees||!du||!au)return null;
+  const ch=anneesListe(annees),manque=[];
+  for(let y=+du.slice(0,4);y<=+au.slice(0,4);y++)if(!ch.includes(String(y)))manque.push(y);
+  if(!manque.length)return null;
+  // Ne demander de cocher que ce que le sélecteur propose.
+  const proposees=anneesProposees(window.ANNEES_BASE,annees),cochables=manque.filter(y=>proposees.includes(String(y)));
+  return CE('div',{role:'status',style:{fontSize:13,fontWeight:600,color:'#b45309',background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',marginBottom:10}},
+    '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : '+effet+'.'+(cochables.length?' Cochez '+cochables.join(' et ')+' dans le choix des années, en haut.':manque.some(y=>y>+jourParis().slice(0,4))?' Cette année sera proposée à partir d’octobre.':''));
+}
+
 function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onCycle,onFermer,ac}){
   const JOURS_SEM=[[1,'Lun'],[2,'Mar'],[3,'Mer'],[4,'Jeu'],[5,'Ven']];
   const NOMS_JOURS=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
@@ -6022,14 +6035,7 @@ function CreneauxLibres({annees,entries,conseillers,conseillerFixe,onNouveau,onC
     (()=>{const c=olkActif&&olkActif.couvre;if(!c||!du||!au||(du>=c.de&&au<=c.a))return null;
       return CE('div',{style:{fontSize:13,fontWeight:600,color:'#b45309',background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',marginBottom:10}},
         '⚠️ Votre export Outlook ne couvre que '+(c.de===c.a?'le '+fmtDate(c.de):'du '+fmtDate(c.de)+' au '+fmtDate(c.a))+' : vos rendez-vous en dehors sont inconnus et ces jours peuvent paraître libres à tort. Dans Outlook : Fichier → Enregistrer le calendrier → Plus d\'options → Plage de dates « Spécifier les dates » (du '+fmtDate(du)+' au '+fmtDate(au)+'), puis rechargez le fichier ici.');})(),
-    // Années de la période non chargées (13/10/2026) : leurs ateliers sont
-    // absents d'`entries`, ces jours paraîtraient libres à tort.
-    (()=>{if(!annees||!du||!au)return null;const ch=anneesListe(annees),manque=[];
-      for(let y=+du.slice(0,4);y<=+au.slice(0,4);y++)if(!ch.includes(String(y)))manque.push(y);
-      // Ne demander de cocher que ce que le sélecteur propose.
-      const proposees=anneesProposees(window.ANNEES_BASE,annees),cochables=manque.filter(y=>proposees.includes(String(y)));
-      return manque.length?CE('div',{style:{fontSize:13,fontWeight:600,color:'#b45309',background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,padding:'8px 10px',marginBottom:10}},
-        '⚠️ Ateliers de '+manque.join(' et ')+' non chargés : ces jours ne sont pas proposés.'+(cochables.length?' Cochez '+cochables.join(' et ')+' dans le choix des années, en haut.':manque.some(y=>y>+jourParis().slice(0,4))?' Cette année sera proposée à partir d’octobre.':'')):null;})(),
+    CE(BandeauAnneesNonChargees,{annees,du,au,effet:'ces jours ne sont pas proposés'}),
     !cons?CE('p',{style:{fontSize:13}},'Choisissez un conseiller.')
     :!parDate.length?CE('p',{style:{fontSize:13,color:'var(--text-3,#64748b)'}},'Aucun créneau libre sur cette période.')
     :CE(React.Fragment,null,
@@ -6211,6 +6217,7 @@ function VuePlanning({annees,entries,onEdit,onDelete,onDuplicate,canDelete,accen
 
   return CE('div',null,
     creneauxOuvert&&CE(CreneauxLibres,{annees,entries,conseillers:noms,conseillerFixe,onNouveau,onCycle,onFermer:()=>setCreneauxOuvert(false),ac}),
+    CE(BandeauAnneesNonChargees,{annees,du:mode==='mois'?clesMois[0]:cles[0],au:mode==='mois'?clesMois[clesMois.length-1]:cles[4],effet:'les cases vides peuvent être déjà prises'}),
     mode==='mois'?vueMois:CE('div',{className:'card'},
       CE('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:12,flexWrap:'wrap'}},
         CE('div',{style:{display:'flex',gap:4}},

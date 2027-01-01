@@ -53,3 +53,32 @@ for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CA
     }
   });
 }
+
+// Planning sur une année non chargée : un bandeau le dit (01/01/2027).
+test('admin.html — Planning : année non chargée signalée',async({page})=>{
+  await page.clock.setFixedTime(new Date('2027-12-15T10:00:00Z'));
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if(url.hostname==='127.0.0.1'||url.hostname==='localhost')return route.continue();
+    if(url.hostname!=='ateliers-numeriques.alwaysdata.net')return route.abort();
+    const action=url.searchParams.get('action');
+    let rep={ok:true};
+    if(action==='getComptes')rep={ok:true,comptes:[{conseiller:NOM,role:'admin',actif:'OUI'}]};
+    else if(action==='checkPassword')rep={ok:true,role:'admin',conseiller:NOM,token:'a'.repeat(64)};
+    else if(action==='getAll')rep={ok:true,years:['2027','2028'],entries:[],lists:{statuts:['Planifié'],conseillers:[NOM],publics:[],materiels:[]},
+      visibility:{},config:{},conseillers_inactifs:[],conseiller_colors:{},colors:{},emails:{},materiels_masques:[],stockOrdinateurs:10};
+    else if(action==='getConfig')rep={ok:true,config:{},maintenance:false};
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rep)});
+  });
+  await page.goto('/admin.html');
+  await page.locator('select').first().selectOption(NOM);
+  await page.locator('input[type="password"]').first().fill('mot-de-passe-fictif');
+  await page.getByRole('button',{name:/Connexion/}).click();
+  await page.getByRole('button',{name:/Planning/}).filter({visible:true}).first().click();
+  const bandeau=page.getByText(/Ateliers de 2029 non chargés : les cases vides/);
+  await expect(page.getByRole('button',{name:/Suiv/}).filter({visible:true}).first()).toBeVisible();
+  await expect(bandeau).toHaveCount(0);
+  // Décembre 2027 + 13 mois : janvier 2029.
+  for(let i=0;i<13;i++)await page.getByRole('button',{name:/Suiv/}).filter({visible:true}).first().click();
+  await expect(bandeau).toBeVisible();
+});
