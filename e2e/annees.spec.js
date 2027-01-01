@@ -33,7 +33,7 @@ for(const fichier of ['index.html','admin.html']) for(const [jour,attendu] of CA
     const bouton=page.getByRole('button',{name:'Années chargées'}).filter({visible:true}).first();
     // Admin ne mémorise rien : défaut. Index : choix mémorisé ajusté (N-1 d'alors conservée avant octobre).
     await expect(bouton).toHaveText(attendu+' ▾');
-    expect(demandes.length).toBeGreaterThan(0);
+    await expect.poll(()=>demandes.length).toBeGreaterThan(0);   // l’appel part après l’écran (règle 55)
     await bouton.click();
     const choix=page.getByRole('group',{name:'Années chargées'});
     await expect(choix.getByRole('checkbox',{name:'2028'})).toHaveCount(jour>='2027-10-01'?1:0);
